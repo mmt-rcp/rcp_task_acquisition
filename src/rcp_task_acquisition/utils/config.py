@@ -11,10 +11,10 @@ from ruamel.yaml.comments import CommentedMap
 import dacite
 from typing_extensions import Any
 
-from rcp_task_acquisition.utils.logging import get_verbose_logger
+from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.typing import CropTupleT
 
-logger = get_verbose_logger(__name__)
+logger = get_logger(__name__)
 
 DictKeyType = typing.TypeVar("DictKeyType", bound=str)
 DictDataType = typing.TypeVar("DictDataType")

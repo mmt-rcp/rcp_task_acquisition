@@ -1,0 +1,25 @@
+from PySide6 import QtWidgets
+
+from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.models.participant import Participant
+from rcp_task_acquisition.ui.select_protocol_window import SelectProtocolWindow
+from rcp_task_acquisition.utils import constants
+from rcp_task_acquisition.utils.logging import setup_logging
+from rcp_task_acquisition.utils.run_context import RcpRunContext
+
+
+class Application(QtWidgets.QApplication):
+    pass
+
+
+if __name__ == "__main__":
+    # example
+    setup_logging()
+    cfg_dir = constants.DEFAULT_CONFIG_DIR_PATH
+    ctx = RcpRunContext.load_from_dir(cfg_dir)
+    core = RcpCore(ctx)
+    app = Application()
+    main_window = SelectProtocolWindow(core=core)
+    core.add_patient(Participant(id="foobar", first_name="first", last_name="last"))
+    main_window.show()
+    app.exec()

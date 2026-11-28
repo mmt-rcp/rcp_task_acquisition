@@ -1,0 +1,94 @@
+import os
+import subprocess
+from pathlib import Path
+
+from setuptools import Command, setup
+from setuptools.command.build_py import build_py
+from setuptools.command.build_ext import build_ext
+
+this_dir = Path(__file__).parent
+
+ui_dir = this_dir.joinpath("src/rcp_task_acquisition/ui")
+
+
+class BuildQt(Command):
+    """
+    Defines a command for setup.py that compiles the *.ui and *.qrc files
+    into python files.
+
+    It looks for *.ui files in _UI_PATH subfolder.
+    It looks for *.qrc files in _QRC_PATH subfolder.
+    """
+
+    _UI_PATH = ui_dir
+    _QRC_PATH = os.path.join("your_path", "resources")
+
+    # I don't think setuptools uses these options
+    user_options = [
+        ("rcc=", "r", "Custom rcc command (usually pyside-rcc or pyrcc4)"),
+        ("uic=", "u", "Custom uic command (usually pyside-uic or pyuic4)"),
+    ]
+
+    def initialize_options(self):
+        """
+        Sets the proper command names for the compiling tools.
+        """
+        self.pyrcc = "pyside6-rcc"
+        self.pyuic = "pyside6-uic"
+        self.ruff = "ruff"
+
+    def finalize_options(self):
+        pass
+
+    def _compile_ui(self, infile: Path, outfile: Path):
+        subprocess.check_call([self.pyuic, infile.as_posix(), "-o", outfile.as_posix()])
+        subprocess.check_call(
+            [
+                self.ruff,
+                "format",
+                outfile.as_posix(),
+                # "--quiet"
+            ]
+        )
+
+    def _build_rcc(self, infile, outfile):
+        option = "-py3"
+        subprocess.check_call([self.pyrcc, option, infile, "-o", outfile])
+
+    def run(self):
+        # compile ui files
+        for infile in self._UI_PATH.rglob("*.ui"):
+            outfile = infile.parent.joinpath(f"ui_{infile.name[:-3]}.py")
+            print("Compiling: {0} -> {1}".format(infile, outfile))
+            self._compile_ui(infile, outfile)
+
+        # build qt resource files
+        # for infile in glob(os.path.join(self._QRC_PATH, '*.qrc')):
+        #     directory, rc_filename = os.path.split(infile)
+        #     py_filename = rc_filename.replace('.qrc', '_rc.py')
+        #     outfile = os.path.join('ui', py_filename)
+        #     print("Compiling: {0} -> {1}".format(infile, outfile))
+        #     self._build_rcc(infile, outfile)
+
+
+class BuildPy(build_py):
+    def run(self):
+        self.run_command("build_qt")
+        return super().run()
+
+
+class BuildExt(build_ext):
+    def run(self):
+        self.run_command("build_qt")
+        return super().run()
+
+
+if __name__ == "__main__":
+    setup(
+        # ... other params here ...
+        cmdclass={
+            "build_py": BuildPy,
+            "build_ext": BuildExt,
+            "build_qt": BuildQt,
+        },
+    )

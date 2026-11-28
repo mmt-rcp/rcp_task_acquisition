@@ -104,6 +104,8 @@ CAM_MAX_WIDTH = 1440
 RGB_COLOR = (54, 54, 54)
 
 # shorter name for the global clock
+import time
+
 GLOBAL_CLOCK = core.monotonicClock
 
 # sound constants
