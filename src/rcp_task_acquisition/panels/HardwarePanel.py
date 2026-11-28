@@ -137,7 +137,9 @@ class HardwarePanel(wx.Panel):
         # to get any user added hardware names
         for hardware, hard_cfg in ctx.user_config.hardware.items():
             if hardware not in self.row_list:
-                user_input_list.append(hardware.value)
+                user_input_list.append(
+                    hardware.value if isinstance(hardware, config.HardwareItem) else hardware
+                )
 
         logger.debug("creating hardware list: %s", self.row_list)
         for hard_name in self.row_list:

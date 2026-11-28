@@ -8,13 +8,6 @@ from . import task_config
 logger = get_logger(__name__)
 
 
-_accepted_images_ext = (
-    ".jpg",
-    ".jpeg",
-    ".png",
-)
-
-
 class NaturalisticSpeechPanel(TrialPanel):
     task_trial_item_config = task_config
 
@@ -41,12 +34,9 @@ class NaturalisticSpeechPanel(TrialPanel):
         Returns:
             message (wx dialog panel)
         """
-        images = list(
-            imp for imp in constants.IMG_DIR.glob("*") if imp.name.endswith(_accepted_images_ext)
-        )
         image_paths = self._image_paths = []
         image_names = self._image_names = []
-        for imp in images:
+        for imp in constants.IMAGE_PATHS:
             image_paths.append(imp.as_posix())
             image_names.append(imp.name)
         image_names.extend(constants.NON_IMAGE_TASKS)

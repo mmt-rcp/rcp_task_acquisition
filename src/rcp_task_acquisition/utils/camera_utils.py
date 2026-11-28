@@ -6,7 +6,6 @@ import PySpin
 import numpy as np
 import pandas as pd
 
-from rcp_task_acquisition.panels.HardwarePanel import logger
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithLogging
 
@@ -95,5 +94,6 @@ class CamProcessListCameras(ProcessWithLogging):
             camera.DeInit()
             del camera
         self.cam_queue.put(serials)
+        logger.info("found valid serials: %s", serials)
         cam_list.Clear()
         system.ReleaseInstance()
