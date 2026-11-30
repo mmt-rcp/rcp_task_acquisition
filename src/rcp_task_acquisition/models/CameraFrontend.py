@@ -322,7 +322,7 @@ class CamerasFrontend:
 
         logger.info("Total estimated run time: %s", totTime)
         for cam in self._cam_by_idx:
-            name_base = "%s_%s_trial%03d" % (path_base, cam.name, count)
+            name_base = f"{path_base}_{cam.name}_{count:03d}"
             new_base = os.path.join(sess_dir, name_base)
             cam.put_to(CameraCommand.RECORD_PREP)
             cam.put_to(new_base, timeout=1)
