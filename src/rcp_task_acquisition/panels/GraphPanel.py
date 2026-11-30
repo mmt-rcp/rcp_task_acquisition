@@ -348,7 +348,6 @@ class GraphPanel(wx.Panel):
             plot.set_visible(True)
         for index, line in enumerate(self.test_lines):
             min_old = 0
-            max_old = max_old
             min_new = -1
             max_new = 7
             y_points = np.array(cam_vals[index])  # todo: not sure we need to copy new array
