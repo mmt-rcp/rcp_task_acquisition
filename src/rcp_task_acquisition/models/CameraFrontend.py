@@ -38,7 +38,6 @@ class CamerasFrontend:
         serial: SerialDevice,
         panel: GraphPanel,
         image_panel: ImagePanel,
-        monitor: MonitorPanel,
         *,
         rcp_context: RcpRunContext,
     ):
@@ -55,7 +54,6 @@ class CamerasFrontend:
         self.warning = WarningHandler()
         self.trial = 0
         self.session = 0
-        self.participant_monitor = monitor
         self.framerate: float = 0
         self.crop = False
         self.cam_dict: dict[str, CamSettings] = {}  # key is cam serial

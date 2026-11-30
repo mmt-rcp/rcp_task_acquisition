@@ -181,7 +181,6 @@ class MainFrame(wx.Frame):
             self.serial_device,
             self.graph_panel,
             self.image_panel,
-            self.participant_monitor,
             rcp_context=rcp_context,
         )
 
