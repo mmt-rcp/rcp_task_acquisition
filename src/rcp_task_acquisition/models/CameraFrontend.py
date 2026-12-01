@@ -485,11 +485,11 @@ class CamerasFrontend:
             logger.verbose("requesting camera stop to %s", cam_d.name)
             cam_d.put_to(CameraCommand.STOP, timeout=1)
 
-        def request_cam_stop_recv(cam_id: str):
+        def request_cam_stop_recv(cam_id: str, *, timeout: float):
             cam_d = self.cam_dict.get(cam_id)
             if cam_d is None:
                 return
-            ret = cam_d.get_from(timeout=3)
+            ret = cam_d.get_from(timeout=timeout)
             logger.debug("received rsp = %r from cam", ret)
             if ret != "done":
                 if isinstance(ret, int):
@@ -510,16 +510,17 @@ class CamerasFrontend:
             except Exception as err:
                 cam_errors[camID] = err
 
+        p_end = time.perf_counter() + 5
         for camID in self.secondary_cams:
             try:
-                request_cam_stop_recv(camID)
+                request_cam_stop_recv(camID, timeout=max(0, p_end - time.perf_counter()))
             except Exception as err:
                 cam_errors[camID] = err
 
         for camID in self.primary_cams:
             try:
                 request_cam_stop_send(camID)
-                request_cam_stop_recv(camID)
+                request_cam_stop_recv(camID, timeout=5)
             except Exception as err:
                 cam_errors[camID] = err
 
