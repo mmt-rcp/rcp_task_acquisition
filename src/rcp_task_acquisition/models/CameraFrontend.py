@@ -167,7 +167,7 @@ class CamerasFrontend:
             self.im.append(im_d)
             self.cam_crop.update_crop(cam.idx, axe, cam.frame_dims)
         self.image_panel.update_names([cam0.name, cam1.name])
-        self.image_panel.draw()
+        self.image_panel.reset_sizing()
 
     @put_to_algo
     def initialize(self, *, callback: OkCallback = void_ok_callback) -> bool:

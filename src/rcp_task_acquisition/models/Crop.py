@@ -54,18 +54,21 @@ class Crop:
         self.croproi[ndx][3] += h
 
     def create_crop(self, cam_cfg, cam_list, axes) -> None:
+        # unused, but in comment
         ndx = axes.index(self.cropAxes)
         s = cam_list[ndx]
         cam_cfg[s]["crop"] = np.ndarray.tolist(self.croproi[ndx])
 
     def drawROI(self, axes) -> None:
         # if self.set_crop.GetValue():
+        logger.debug("drawing ROI: %s", axes)
         ndx = axes.index(self.cropAxes)
         rec = self.croprec[ndx]
+        assert isinstance(rec, matplotlib.patches.Rectangle)
         roi = self.croproi[ndx]
         rec.set_x(roi[0])
-        rec.set_y(roi[2])
         rec.set_width(roi[1])
+        rec.set_y(roi[2])
         rec.set_height(roi[3])
         # if not self.croproi[ndx][0] == 0:
         #     self.croprec[ndx].set_alpha(0.6)
@@ -117,6 +120,7 @@ class Crop:
     def update_crop(self, index: int, axis: matplotlib.axes.Axes, frmDims: FrameDimsTupleT) -> None:
         self.frmDims = frmDims
         cpt = self.croproi[index]
+        logger.verbose("update_crop: idx=%s axis=%s frmDims=%s ; cpt=%s", index, axis, frmDims, cpt)
         rec = patches.Rectangle(
             (cpt[0], cpt[2]),
             cpt[1],
@@ -128,7 +132,9 @@ class Crop:
             alpha=0.0,
         )
         rec_patched = axis.add_patch(rec)
-        self.croprec.append(rec_patched)  # type: ignore
+        assert isinstance(rec_patched, matplotlib.patches.Rectangle)
+        self.croprec.append(rec_patched)
 
     def add_crop(self, crop: CropTupleT) -> None:
+        logger.debug("add_crop: %s ; cur_len=%s", crop, len(self.croproi))
         self.croproi.append(crop)
