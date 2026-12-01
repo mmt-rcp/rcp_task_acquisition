@@ -1,4 +1,5 @@
 import functools
+import time
 import typing
 import warnings
 from pathlib import Path
@@ -45,7 +46,6 @@ class StimulusBase:
         video_lock: SharedEvent,
         *,
         video_status: SharedInt,
-        finish: SharedInt,
         rcp_context: RcpRunContext,
         check_commands: CheckCommandsHandler,
     ):
@@ -57,7 +57,6 @@ class StimulusBase:
         self.current_trial: str | None = None
         self.video_status = video_status
         self.timer = timer
-        self.finish = finish
         self.trial = 0  # current trial nbr
         self.video_lock = video_lock
         self.first_frame = -1
@@ -65,7 +64,8 @@ class StimulusBase:
         self._task_end_requested = False
 
     def is_task_end_requested(self) -> bool:
-        return self.finish.value == 2 or self._task_end_requested
+        self.check_commands(0)
+        return self._task_end_requested
 
     def end_stimulus(self):
         """For subclass to extend"""
@@ -80,10 +80,9 @@ class StimulusBase:
         self.display.draw_patch()
         self.display.flip()
         clock = core.Clock()
-        while not self._task_end_requested:
-            if self.finish.value == 2:
-                break
+        while not self.is_task_end_requested():
             self.timer.value = int(clock.getTime())
+            time.sleep(0.005)
         # turn the patch to off and flip the display to black
         self.display.switch_patch()
         self.display.draw_patch()

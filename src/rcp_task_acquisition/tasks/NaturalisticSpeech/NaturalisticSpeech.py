@@ -67,7 +67,7 @@ class NaturalisticSpeech(bases.StimulusBase):
         self.display.flip()
 
         clock = core.Clock()
-        while self.finish.value == 0 and not self._task_end_requested:
+        while not self.is_task_end_requested():
             if stim is not None:
                 stim.draw()
             self.display.draw_patch()

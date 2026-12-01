@@ -30,12 +30,10 @@ class VerbalFluency(bases.StimulusBase):
         self.display.flip()
 
         clock = core.Clock()
-        while clock.getTime() < TRIAL_TIME and not self._task_end_requested:
+        while clock.getTime() < TRIAL_TIME and not self.is_task_end_requested():
             self.timer.value = int(clock.getTime())
             self.display.draw_patch()
             self.display.flip()
-            if self.finish.value == 2:
-                break
         self.timer.value = int(clock.getTime())
         self.display.switch_patch()
         self.display.draw_patch()

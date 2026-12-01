@@ -57,15 +57,15 @@ class ReachGrasp(bases.StimulusBase):
         gui_clock = core.Clock()
         for rest_value in range(0, TRIALS_PER_BLOCK):
             self.timer.value = int(gui_clock.getTime())
-            if self.finish.value == 2:
+            if self.is_task_end_requested():
                 self._end_task()
                 return
 
-            while not self.grasp_ready.value and not self._task_end_requested:
+            while not self.grasp_ready.value and not self.is_task_end_requested():
                 self.timer.value = int(gui_clock.getTime())
-                if self.finish.value == 2:
-                    self._end_task()
-                    return
+            if self.is_task_end_requested():
+                self._end_task()
+                return
             self.metadata[f"trial_{self.trial_count}"]["rest_times"].append(timing_list[rest_value])
             self.grasp_count.value = rest_value  # +1
 
@@ -76,7 +76,7 @@ class ReachGrasp(bases.StimulusBase):
             logger.debug(f"rest_time = {self.rest_time.value}")
             while clock.getTime() < timing_list[rest_value] - self.rest_time.value:
                 self.timer.value = int(gui_clock.getTime())
-                if self.finish.value == 2 or self._task_end_requested:
+                if self.is_task_end_requested():
                     self._end_task()
                     return
 
@@ -85,14 +85,12 @@ class ReachGrasp(bases.StimulusBase):
             while self.grasp_ready.value:
                 time.sleep(0.001)
                 self.timer.value = int(gui_clock.getTime())
-                if self.finish.value == 2:
+                if self.is_task_end_requested():
                     self._end_task()
                     return
         # final wait for participant to touch pad before ending the trial
-        while not self.grasp_ready.value and not self._task_end_requested:
+        while not self.grasp_ready.value and not self.is_task_end_requested():
             self.timer.value = int(gui_clock.getTime())
-            if self.finish.value == 2:
-                break
         self._end_task()
 
     def _shuffle_list(self):
