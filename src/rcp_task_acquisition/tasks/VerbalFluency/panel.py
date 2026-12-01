@@ -156,7 +156,11 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         self.first = False
         self.trial_num += 1
         self.actual_list.append(self.value)
+        self.video_title.Show()
+        self.prompt_text.Show()
         self.start_video_button.Enable()
+        self.start_video_button.Show()
+        self.pause_video_button.Show()
         self.Layout()
         self.Update()
 
@@ -223,5 +227,9 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         self.start_video_button.SetValue(False)
         self.start_video_button.SetLabel("Start Video")
         self.start_video_button.Enable(False)
+        self.prompt_text.Hide()
+        self.video_title.Hide()
+        self.start_video_button.Hide()
+        self.pause_video_button.Hide()
         self.Layout()
         self.Update()
