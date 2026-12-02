@@ -47,12 +47,12 @@ class VerbGeneration(bases.StimulusBase):
             self.timer.value = int(timer_clock.getTime())
             clock = core.Clock()
             self.timer.value = int(timer_clock.getTime())
-            while clock.getTime() < c.SHOW_TIME and not self.is_task_end_requested():
+            while clock.getTime() < c.SHOW_TIME and not self.is_trial_end_requested():
                 stim.draw()
                 self.display.draw_patch()
                 self.display.flip()
                 self.timer.value = int(timer_clock.getTime())
-            if self.is_task_end_requested():
+            if self.is_trial_end_requested():
                 break
             self.timer.value = int(timer_clock.getTime())
             # turn the patch to off and flip the display to black
@@ -60,11 +60,11 @@ class VerbGeneration(bases.StimulusBase):
             self.display.draw_patch()
             clock = core.Clock()
             self.timer.value = int(timer_clock.getTime())
-            while clock.getTime() < c.GENERATION_TIME and not self.is_task_end_requested():
+            while clock.getTime() < c.GENERATION_TIME and not self.is_trial_end_requested():
                 self.fixation.draw()
                 self.display.flip()
                 self.timer.value = int(timer_clock.getTime())
-            if self.is_task_end_requested():
+            if self.is_trial_end_requested():
                 break
         self.trial_list[f"trial_{self.trial}"] = self.words_shown
         self.display.flip()

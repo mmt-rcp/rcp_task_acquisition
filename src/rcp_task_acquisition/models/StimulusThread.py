@@ -183,7 +183,7 @@ class StimulusThread(ProcessWithLogging):
         seconds = tElapsed % 60
         min_string = f"{math.floor(tElapsed / 60)} minutes, " if minutes > 0 else ""
         logger.info("Stimulus protocol completed in %s%.2f seconds", min_string, seconds)
-        if not stimulus.is_task_end_requested():
+        if not stimulus.is_trial_end_requested():
             self.child_message_queue.put(StimulusResponse.STIMULUS_SELF_EXITED)
 
     def _handle_reset_task(self) -> None:

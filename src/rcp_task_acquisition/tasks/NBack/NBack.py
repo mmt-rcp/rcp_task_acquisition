@@ -382,7 +382,7 @@ class N_back(bases.StimulusBase):
         self.display.switch_patch()
         thisFlipTime, _flip_diff = win.flip()
         timeData.loc[len(timeData)] = [name, triali, thisFlipTime]
-        while gClock.getTime() - thisFlipTime < dur and not self.is_task_end_requested():
+        while gClock.getTime() - thisFlipTime < dur and not self.is_trial_end_requested():
             stim.draw()
             if draw_patch:
                 # self.display.switch_patch()
@@ -443,14 +443,14 @@ class N_back(bases.StimulusBase):
             "real": self.is_real,
         }
         for index, _ in enumerate(text):
-            while not self.button.value and not self.is_task_end_requested():
+            while not self.button.value and not self.is_trial_end_requested():
                 text[index].draw()
                 self.display.flip()
                 # time.sleep(5)
                 time.sleep(0.05)
-            while self.button.value and not self.is_task_end_requested():
+            while self.button.value and not self.is_trial_end_requested():
                 time.sleep(0.05)
-        if self.is_task_end_requested():
+        if self.is_trial_end_requested():
             self.display.flip()
             self.is_real = False
             self.button_press = False
@@ -463,11 +463,11 @@ class N_back(bases.StimulusBase):
         )
 
         for index, trial_set in enumerate(trial_list):
-            if self.is_task_end_requested():
+            if self.is_trial_end_requested():
                 break
             logger.debug("%s: %s", index, trial_set)
             for t_index, trial in enumerate(trial_set):
-                if self.is_task_end_requested():
+                if self.is_trial_end_requested():
                     break
                 trial_vis = self.letters[trial]
                 self.button_press = False
@@ -514,14 +514,14 @@ class N_back(bases.StimulusBase):
                         )
                     self.button_press = False
 
-            if self.is_task_end_requested():
+            if self.is_trial_end_requested():
                 break
 
             if index < len(trial_list) - 1:
                 timeData, fixFlipTime = self.showAndLog(
                     self.display, timeData, 0, intertrial_text[0], 10, "intertrial_text"
                 )
-                if self.is_task_end_requested():
+                if self.is_trial_end_requested():
                     break
 
                 self.play_tone()
@@ -534,7 +534,7 @@ class N_back(bases.StimulusBase):
                     self._params["ISITime"],
                     "Initial_Fixation_Shown",
                 )
-                if self.is_task_end_requested():
+                if self.is_trial_end_requested():
                     break
 
         timeData, _fixFlipTime = self.showAndLog(
