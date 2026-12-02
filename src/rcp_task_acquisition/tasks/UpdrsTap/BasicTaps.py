@@ -29,7 +29,7 @@ class BasicTaps(bases.StimulusBase):
         self.play_tone()
 
         clock = core.Clock()
-        while clock.getTime() < BASIC_TAPS_TIME and not self.is_task_end_requested():
+        while clock.getTime() < BASIC_TAPS_TIME and not self.is_trial_end_requested():
             self.display.draw_patch()
             self.display.flip()
             self.timer.value = int(clock.getTime())

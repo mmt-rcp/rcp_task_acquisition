@@ -183,7 +183,7 @@ class StimulusThread(ProcessWithLogging):
         seconds = tElapsed % 60
         min_string = f"{math.floor(tElapsed / 60)} minutes, " if minutes > 0 else ""
         logger.info("Stimulus protocol completed in %s%.2f seconds", min_string, seconds)
-        if not stimulus.is_task_end_requested():
+        if not stimulus.is_trial_end_requested():
             self.child_message_queue.put(StimulusResponse.STIMULUS_SELF_EXITED)
 
     def _handle_reset_task(self) -> None:
@@ -226,6 +226,8 @@ class StimulusThread(ProcessWithLogging):
         if hwtest is None:
             hwtest = self._hardware_test = HardwareTest(base_vars)
         hwtest.present()
+        self.window.idle(time_list=[])
+        self.window.flip()
         logger.info("hwtest exited")
 
     def _handle_stop_hardware_test(self):

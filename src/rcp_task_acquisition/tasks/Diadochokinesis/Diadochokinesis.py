@@ -35,7 +35,7 @@ class Diadochokinesis(bases.StimulusBase):
         self.display.flip()
 
         clock = core.Clock()
-        while clock.getTime() < DDK_TRIAL_TIME and not self.is_task_end_requested():
+        while clock.getTime() < DDK_TRIAL_TIME and not self.is_trial_end_requested():
             self.timer.value = int(clock.getTime())
             self.display.draw_patch()
             self.display.flip()

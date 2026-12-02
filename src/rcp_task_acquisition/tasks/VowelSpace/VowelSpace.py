@@ -33,7 +33,7 @@ class VowelSpace(bases.StimulusBase):
         self.trial_bookends()
         self.play_vowel_phrase(str(self.current_trial))
 
-        while not self.is_task_end_requested():
+        while not self.is_trial_end_requested():
             self.display.draw_patch()
             self.display.flip()
 

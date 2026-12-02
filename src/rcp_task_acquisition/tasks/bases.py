@@ -61,15 +61,18 @@ class StimulusBase:
         self.video_lock = video_lock
         self.first_frame = -1
         self.check_commands = check_commands
-        self._task_end_requested = False
+        self._task_trial_end_requested = False
 
-    def is_task_end_requested(self) -> bool:
+    def is_trial_end_requested(self) -> bool:
+        # if already set then don't check_commands
+        if self._task_trial_end_requested:
+            return True
         self.check_commands(0)
-        return self._task_end_requested
+        return self._task_trial_end_requested
 
     def end_stimulus(self):
         """For subclass to extend"""
-        self._task_end_requested = True
+        self._task_trial_end_requested = True
 
     def present(self) -> None:
         self.timer.value = 0
@@ -80,7 +83,7 @@ class StimulusBase:
         self.display.draw_patch()
         self.display.flip()
         clock = core.Clock()
-        while not self.is_task_end_requested():
+        while not self.is_trial_end_requested():
             self.timer.value = int(clock.getTime())
             time.sleep(0.005)
         # turn the patch to off and flip the display to black
@@ -89,7 +92,7 @@ class StimulusBase:
         self.play_tone()
 
     def prepare_run_task_trial(self, *, first_frame: int = 0):
-        self._task_end_requested = False
+        self._task_trial_end_requested = False
         self.first_frame = first_frame
 
     def saveMetadata(self) -> TaskMetaData:
