@@ -226,6 +226,8 @@ class StimulusThread(ProcessWithLogging):
         if hwtest is None:
             hwtest = self._hardware_test = HardwareTest(base_vars)
         hwtest.present()
+        self.window.idle(time_list=[])
+        self.window.flip()
         logger.info("hwtest exited")
 
     def _handle_stop_hardware_test(self):
