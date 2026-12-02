@@ -98,7 +98,17 @@ class CamerasFrontend:
         self._is_unconnected = is_unconnected
         self.framerate = requested_framerate
 
-    def _prepare_cams(self) -> None:
+    @call_in_gui
+    def _prepare_cams(self, *, callback: OkCallback = void_ok_callback) -> None:
+        try:
+            self.__prepare_cams()
+        except Exception as err:
+            logger.exception("_prepare_cams failed: %s", err)
+            callback(err)
+        else:
+            callback(None)
+
+    def __prepare_cams(self):
         self.cam_crop = Crop()
         self.reset_variables()
         self.cam_dict.clear()
@@ -170,33 +180,32 @@ class CamerasFrontend:
         self.image_panel.reset_sizing()
 
     @put_to_algo
-    def initialize(self, *, callback: OkCallback = void_ok_callback) -> bool:
+    def initialize(self, *, callback: OkCallback = void_ok_callback):
         try:
-            return self._initialize(callback=callback)
+            self._initialize(callback=callback)
         except BaseException as err:
             logger.exception("Error initialize: %s", err)
             callback(err)
-            return False
 
-    def _initialize(self, *, callback: OkCallback = void_ok_callback) -> bool:
+    def _initialize(self, *, callback: OkCallback = void_ok_callback):
         self.serial.init_serial()
-        self.initThreads()
-        try:
-            self.updateSettings()
-        except Exception as err:
-            # NB: normally we don't need anymore this, at least for valid settings
-            logger.exception("Error updating settings: %s", err)
-            # logger.info("Trying to fix cameras. Please wait...")
-            # self.deinitThreads()
-            # self.camReset()
-            # self.initThreads()
-            # try:
-            #     self.updateSettings()
-            # except Exception as err:
-            #     logger.exception("Error reupdating settings: %s", err)
-            #     return False
-            callback(err)
-            return False
+
+        def cb(error):
+            if error is not None:
+                callback(error)
+                return
+            try:
+                self._post_initialize()
+            except Exception as err:
+                logger.exception("post_init: %s", err)
+                callback(err)
+            else:
+                callback(None)
+
+        self.initThreads(callback=cb)
+
+    def _post_initialize(self):
+        self.updateSettings()
         self.get_exposure()
         self.updateSettings()  # reapplied ??
         self.camaq.value = 1
@@ -222,8 +231,6 @@ class CamerasFrontend:
 
             cam.apply_new_dims(new_dims)
         self._apply_cam_data()
-        callback(None)
-        return True
 
     @call_in_gui
     def _apply_cam_data(self):
@@ -240,18 +247,6 @@ class CamerasFrontend:
             self.cam_crop.croprec[ndx].set_alpha(0)
 
         self.deinitThreads()
-
-    def camReset(self) -> None:
-        self.initThreads()
-        self.camaq.value = 2
-        self.startAq()
-        time.sleep(1.5)
-        try:
-            self.stopAq()
-        except Exception as err:
-            logger.verbose("stopAq: %s", err)
-        self.deinitThreads()
-        logger.info("\n*** CAMERAS RESET ***\n")
 
     def live_start(self) -> None:
         self.camaq.value = 1
@@ -344,9 +339,25 @@ class CamerasFrontend:
         self.stopAq()
         time.sleep(2)
 
-    def initThreads(self) -> None:
+    def initThreads(self, *, callback: OkCallback = void_ok_callback) -> None:
         logger.verbose("initThreads started")
-        self._prepare_cams()
+
+        @put_to_algo
+        def cb(error):
+            if error is not None:
+                callback(error)
+            else:
+                try:
+                    self._post_init_threads()
+                except Exception as err:
+                    logger.exception("post_init_thread: %s", err)
+                    callback(err)
+                else:
+                    callback(None)
+
+        self._prepare_cams(callback=cb)
+
+    def _post_init_threads(self) -> None:
         self.multi_cameras.clear()
         all_cams_serial = [c.serial for c in self._cam_by_idx]
         logger.notice("Starting initialisation of cameras")

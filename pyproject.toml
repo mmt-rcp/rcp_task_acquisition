@@ -48,7 +48,8 @@ deidentify-data = "rcp_task_acquisition.utils.deidentify_dates:run_all_dates"
 line-length = 100
 
 lint.ignore = [
-	"FURB171"  # Ignore the "add-unicode-string" rule
+	"FURB171",  # Ignore the "add-unicode-string" rule
+	"TRY401",
 ]
 
 [tool.ruff.format]
