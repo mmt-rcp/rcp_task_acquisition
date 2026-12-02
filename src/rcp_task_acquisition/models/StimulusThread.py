@@ -1,16 +1,16 @@
-import ast
-import json
 import math
 import multiprocessing
+import queue
+import threading
 import time
 from enum import Enum
 from queue import Empty
-from typing import Callable, Any
+from typing import Any, Callable
 
 import wx
 
-from rcp_task_acquisition.tasks.Calibration.task import CalibrationTask
 from rcp_task_acquisition.tasks.bases import StimulusBase
+from rcp_task_acquisition.tasks.Calibration.task import CalibrationTask
 from rcp_task_acquisition.tasks.Diadochokinesis.Diadochokinesis import Diadochokinesis
 from rcp_task_acquisition.tasks.HardwareTest import HardwareTest
 from rcp_task_acquisition.tasks.NaturalisticSpeech.NaturalisticSpeech import NaturalisticSpeech
@@ -26,7 +26,7 @@ from rcp_task_acquisition.utils.displays import Window
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithLogging
 from rcp_task_acquisition.utils.run_context import RcpRunContext
-from rcp_task_acquisition.utils.typing import SharedBool, SharedEvent, SharedInt, SharedFloat
+from rcp_task_acquisition.utils.typing import SharedBool, SharedEvent, SharedFloat, SharedInt
 
 logger = get_logger(__name__)
 
@@ -41,11 +41,16 @@ class StimulusMessage(str, Enum):
     UPDATE_DATA = "update_data"
     RESET_TASK = "reset_task"
     HARDWARE_TEST = "hardware_test"
+    STOP_HARDWARE_TEST = "stop_hardware_test"
     SHOW_WINDOW = "show"
     HIDE_WINDOW = "hide"
     CLOSE_WINDOW = "close"
     VOWEL_SPACE = "vowel_space"
     SEND_METADATA = "send_metadata"
+
+
+class StimulusResponse(str, Enum):
+    STIMULUS_SELF_EXITED = "stimulus_self_exited"
 
 
 class StimulusThread(ProcessWithLogging):
@@ -54,8 +59,6 @@ class StimulusThread(ProcessWithLogging):
     def __init__(
         self,
         msgq: multiprocessing.Queue,
-        finish: SharedInt,
-        shared: SharedInt,
         frame: SharedInt,
         screen_config: int,
         task: str,
@@ -69,18 +72,18 @@ class StimulusThread(ProcessWithLogging):
         grasp_count: SharedInt,
         *,
         rcp_context: RcpRunContext,
+        child_message_queue: multiprocessing.Queue,
     ):
         super().__init__(name="StimulusThread")
         self._rcp_context = rcp_context
         self.msgq = msgq
         self.screenConfig = screen_config
-        self.shared = shared
-        self.finish = finish
         self.frame = frame
         self.button = button
-        # self.stimulusConfig = files.get_stimulus_config("taskconfig.yaml")
+        self.child_message_queue = child_message_queue
         self.totalStimFrames = 0
         self.stimulus: StimulusBase | None = None
+        self._hardware_test: HardwareTest | None = None
         self.resultsq = resultsq
         self.press_count = press_count
         self.video_status = video_status
@@ -103,10 +106,19 @@ class StimulusThread(ProcessWithLogging):
             StimulusMessage.PLAY_INSTRUCTIONS: self._handle_play_instructions,
             StimulusMessage.ADD_INSTRUCTIONS: self._handle_add_instructions,  # UNUSED
             StimulusMessage.HARDWARE_TEST: self._handle_hardware_test,
+            StimulusMessage.STOP_HARDWARE_TEST: self._handle_stop_hardware_test,
             StimulusMessage.SHOW_WINDOW: self._handle_show_window,
             StimulusMessage.HIDE_WINDOW: self._handle_hide_window,
         }
         self._reentrant_check_commands = 0
+        # eventually later
+        # thread = threading.Thread(target=self._handle_messages, daemon=True, name="messages_handler")
+        # thread.start()
+        # self._message_handler_thread = thread
+
+    def _handle_messages(self):
+        while self.alive:
+            self.check_command(0.5)
 
     def _send_to_main_proc(self, data, *, timeout=3):
         self.resultsq.put(data, timeout=timeout)
@@ -151,12 +163,8 @@ class StimulusThread(ProcessWithLogging):
         logger.info(f"Presenting {self.task} ; stimu=%s", stimulus)
         if stimulus is None:
             raise RuntimeError("stimulus not initialised")
-        self.shared.value = 0
         # Main loop for presenting stimulus
         tStart = time.perf_counter()
-        if self.shared.value == -1:
-            self.alive = False
-            return
         stimulus.prepare_run_task_trial(first_frame=self.frame.value)
         self.window.reset_stimulus_frame()
         try:
@@ -175,10 +183,8 @@ class StimulusThread(ProcessWithLogging):
         seconds = tElapsed % 60
         min_string = f"{math.floor(tElapsed / 60)} minutes, " if minutes > 0 else ""
         logger.info("Stimulus protocol completed in %s%.2f seconds", min_string, seconds)
-        if self.finish.value != 2:
-            self.finish.value = 1
-        else:
-            self.finish.value = 0
+        if not stimulus.is_task_end_requested():
+            self.child_message_queue.put(StimulusResponse.STIMULUS_SELF_EXITED)
 
     def _handle_reset_task(self) -> None:
         if self.stimulus is not None:
@@ -213,11 +219,21 @@ class StimulusThread(ProcessWithLogging):
             "timer": self.timer,
             "video_lock": self.video_lock,
             "video_status": self.video_status,
-            "finish": self.finish,
             "rcp_context": self._rcp_context,
             "check_commands": self.check_command,
         }
-        HardwareTest(base_vars).present()
+        hwtest = self._hardware_test
+        if hwtest is None:
+            hwtest = self._hardware_test = HardwareTest(base_vars)
+        hwtest.present()
+        logger.info("hwtest exited")
+
+    def _handle_stop_hardware_test(self):
+        hwtest = self._hardware_test
+        if hwtest is None:
+            return
+        hwtest.end_stimulus()
+        self._hardware_test = None
 
     def _handle_close_window(self) -> None:
         self.close_window()
@@ -276,7 +292,6 @@ class StimulusThread(ProcessWithLogging):
             "timer": self.timer,
             "video_lock": self.video_lock,
             "video_status": self.video_status,
-            "finish": self.finish,
             "rcp_context": self._rcp_context,
             "check_commands": self.check_command,
         }
@@ -308,19 +323,22 @@ class StimulusThread(ProcessWithLogging):
         elif issubclass(base_cls, ReachGrasp):
             extra_args.append(self.grasp_ready)
             extra_args.append(self.grasp_count)
+        prev = self.stimulus
+        if prev is not None:
+            prev.end_stimulus()
         self.stimulus = base_cls(base_vars, *extra_args)
         logger.info("stimulus: %s", self.stimulus)
 
     def end_stimulus(self) -> None:
         if self.stimulus is not None:
             self.stimulus.end_stimulus()
+            # NB: keep stimulus active on self.
         self.window.idle(time_list=[])
 
     def close_window(self) -> None:
         self.alive = False
-        stimulus = self.stimulus
-        if stimulus is not None:
-            stimulus.end_stimulus()
+        self._handle_stop_hardware_test()
+        self.end_stimulus()
         self.window.close()
 
     def setup_videos(self, video_filename_dict) -> None:  # UNUSED

@@ -7,10 +7,12 @@ W Williamson, wallace.williamson@ucdenver.edu
 
 import ctypes
 import datetime
+import multiprocessing
 import multiprocessing as mp
 import os
 import queue
 import shutil
+import threading
 import time
 import typing
 
@@ -28,7 +30,11 @@ from rcp_task_acquisition.models.CameraFrontend import CamerasFrontend
 from rcp_task_acquisition.models.Crop import Crop
 from rcp_task_acquisition.models.LabjackFrontend import LabjackFrontend
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
-from rcp_task_acquisition.models.StimulusThread import StimulusMessage, StimulusThread
+from rcp_task_acquisition.models.StimulusThread import (
+    StimulusMessage,
+    StimulusThread,
+    StimulusResponse,
+)
 from rcp_task_acquisition.models.Warnings import WarnCat, WarningHandler
 from rcp_task_acquisition.models.participant import Participant, no_participant
 from rcp_task_acquisition.panels.ControlsPanel import ControlsPanel
@@ -239,9 +245,6 @@ class MainFrame(wx.Frame):
         self.x1 = 0
         self.y1 = 0
         self.frmDims = [0, 1080, 0, 1440]
-        self.shared = mp.Value(ctypes.c_byte, 0)
-        # self.camaq = Value(ctypes.c_byte, 0)  unused
-        # self.frmaq = Value(ctypes.c_int, 0)
         self.frmaq = self.cams.frmaq
 
         self.dtype = "uint8"
@@ -276,15 +279,17 @@ class MainFrame(wx.Frame):
 
         self.video_status = mp.Value(ctypes.c_int, 0)
 
-        self.msgq: mp.Queue[Any] = mp.Queue()
-
         self.finish = mp.Value(ctypes.c_byte, 0)
-        self.resultsq: mp.Queue[Any] = mp.Queue()  # output from stimulus patient window process
+        self.msgq: mp.Queue[Any] = mp.Queue(maxsize=8)  # command queue towards stimulus
+        self.resultsq: mp.Queue[Any] = mp.Queue(
+            maxsize=8
+        )  # output from stimulus patient window process
+        # read in response to command sent to msgq.
+        self._childs_message_queue: mp.Queue[Any] = mp.Queue(maxsize=32)
+
         self.video_lock = mp.Event()
         self.thread = StimulusThread(
             self.msgq,
-            self.finish,
-            self.shared,
             self.frmaq,
             psychopy_monitor,  # screen_settings,
             self.task,
@@ -297,11 +302,12 @@ class MainFrame(wx.Frame):
             self.grasp_ready,
             self.grasp_count,
             rcp_context=rcp_context,
+            child_message_queue=self._childs_message_queue,
         )
         self.rest_timer = wx.Timer(
             self
         )  # 800ms recurrent timer, started/stopped when trial is begin/ended
-        self.Bind(wx.EVT_TIMER, self.update_intertrial, self.rest_timer)
+        self.Bind(wx.EVT_TIMER, lambda _: self.update_intertrial(), self.rest_timer)
         self.Bind(wx.EVT_TIMER, self._cams_update, self.liveTimer)
         self.thread.start()
         self.task_active = False
@@ -309,6 +315,32 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_SIZE, self.on_resize)
         self._timer_task_start_end = wx.Timer(self, wx.ID_ANY)
         self.Bind(wx.EVT_TIMER, self._on_timer_task_start_end, self._timer_task_start_end)
+        self._stimulus_self_exited = False
+        thread = threading.Thread(
+            target=self._handle_child_messages_queue,
+            name="handle_child_messages",
+            daemon=True,
+        )
+        thread.start()
+        self._thread_handle_child_messages_queue = thread
+
+    def _handle_child_messages_queue(self):
+        q_get = self._childs_message_queue.get
+        while True:
+            try:
+                raw = q_get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if raw is None:
+                break
+            if isinstance(raw, StimulusResponse):
+                if raw == StimulusResponse.STIMULUS_SELF_EXITED:
+                    self._stimulus_self_exited = True
+                    wx.CallAfter(self.update_intertrial)
+                else:
+                    logger.warning("unhandled stimulus response: %s", raw)
+            else:
+                logger.warning("unhandled stimulus response type: %s ; %s", type(raw), raw)
 
     def _on_timer_task_start_end(self, event: wx.Event) -> None:
         logger.debug("timer_task_start_end: enabling session_button")
@@ -386,7 +418,6 @@ class MainFrame(wx.Frame):
         self._timer_task_start_end.StartOnce(1500)
         #
         if controls_panel.session_button.GetValue():
-            self.finish.value = 0
             self._start_new_task_trial_panel(self.task)
             trial_panel = self.trial_panel
             self.put_to_stimulus(StimulusMessage.INITIALIZE)
@@ -470,7 +501,8 @@ class MainFrame(wx.Frame):
             vid_stat,
         )
         if trial_panel.continue_button.GetValue():
-            logger.debug("in trial button")
+            logger.debug("starting new trial execution")
+            self._stimulus_self_exited = False  # to be sure
             self.controls_panel.hardware_button.Disable()
             self.count += 1
             self.cams.trial = self.count
@@ -516,7 +548,6 @@ class MainFrame(wx.Frame):
         else:
             logger.debug("stopping episode")
             self.controls_panel.hardware_button.Enable()
-            self.finish.value = 2
             self.put_to_stimulus(StimulusMessage.END_TASK_TRIAL)
             self.rest_timer.Stop()
             if isinstance(trial_panel, SaraPanel):
@@ -559,18 +590,17 @@ class MainFrame(wx.Frame):
         self.trial_panel.repeat_event()
         self.trial_event()
 
-    _prev_finish_value = None
     _prev_vid_status = None
 
-    def update_intertrial(self, event: wx.Event) -> None:
+    def update_intertrial(self) -> None:
         """Called by rest_timer recurrent timer (800ms)"""
-        new_finish = self.finish.value
         new_vid_stat = self.video_status.value
-        if (new_finish, new_vid_stat) != (self._prev_finish_value, self._prev_vid_status):
+        if new_vid_stat != self._prev_vid_status:
             logger.verbose(
-                "update_intertrial: finish=%s, video=%s", self.finish.value, self.video_status.value
+                "update_intertrial: finish=%s, video=%s",
+                self._stimulus_self_exited,
+                self.video_status.value,
             )
-            self._prev_finish_value = new_finish
             self._prev_vid_status = new_vid_stat
         if new_vid_stat == VideoStatus.FINISHED:
             logger.debug("update_intertrial: video finished")
@@ -582,17 +612,17 @@ class MainFrame(wx.Frame):
             self.trial_panel.stop_video()
             self.video_status.value = VideoStatus.NOT_PLAYING
             self.warning.update_error(WarnCat.VIDEO).display()
-        elif new_finish == 1 and not isinstance(
+        elif self._stimulus_self_exited and not isinstance(
             self.controls_panel.task_panel, (NaturalisticSpeechPanel, VowelSpacePanel)
         ):
-            logger.verbose("update_intertrial: finish==1")
+            self._stimulus_self_exited = False
+            logger.info("update_intertrial: stimulus self exited")
             self.participant_monitor.update_screen()
             self.cams.stop_recording()
             self.trial_panel.reset(self.count)
             self.trial_panel.end_trial()
             self.stimulus_panel.value = False
             self.liveTimer.Stop()
-            self.finish.value = 0
             self.trial_panel.update_values()
             self.trial_panel.continue_button.SetLabel("Begin Trial")
             self.rest_timer.Stop()
@@ -674,10 +704,8 @@ class MainFrame(wx.Frame):
         self._set_cam_panel_enable(False)
 
     def _stop_hardware_test(self) -> None:
-        self.finish.value = 2
-        # if not isinstance(self.trial_panel, CalibrationPanel):
         self._show_patient_cams(False)
-        self.put_to_stimulus(StimulusMessage.END_TASK_TRIAL)
+        self.put_to_stimulus(StimulusMessage.STOP_HARDWARE_TEST)
         self.cam_test.value = False
         self.hardware_test = False
         graph_panel = self.graph_panel
@@ -690,7 +718,6 @@ class MainFrame(wx.Frame):
         graph_panel.hardware_panel.Hide()
         self.controls_panel.show_patient_cams_button.Hide()
         self.controls_panel.hardware_button.SetLabel("Hardware Test")
-        self.hardware_test = False
 
     def liveFeed(self) -> None:
         cam_panel = self.controls_panel.cam_panel
@@ -708,7 +735,6 @@ class MainFrame(wx.Frame):
                 # time.sleep(5)
             with wx.EventBlocker(cam_panel.play):
                 cam_panel.play.SetValue(False)
-            self.shared.value = -1
         elif cam_panel.play.GetValue() or button_label == "Hardware Test":
             logger.debug(
                 "liveFeed->Hardware test: play=%s button=%r",
@@ -734,7 +760,6 @@ class MainFrame(wx.Frame):
 
         else:
             logger.debug("liveFeed->stop")
-            self.shared.value = -1
             if self.liveTimer.IsRunning():
                 self.liveTimer.Stop()
             self.cams.live_stop()
@@ -783,7 +808,6 @@ class MainFrame(wx.Frame):
         else:
             self.trial_panel.set_begin_trial_enabled(True)
             controls_panel.session_button.Enable()
-            self.shared.value = -1
             if self.liveTimer.IsRunning():
                 self.liveTimer.Stop()
             self.cams.live_stop()
@@ -1020,6 +1044,13 @@ class MainFrame(wx.Frame):
         Quits the GUI
         """
         logger.info("Close event called")
+        try:
+            self._childs_message_queue.put_nowait(None)
+        except queue.Full:
+            logger.warning("child messages handler queue full")
+        else:
+            self._thread_handle_child_messages_queue.join(1)
+
         self.statusbar.SetStatusText("closing..")
         if self.thread.is_alive():
             try:
@@ -1027,8 +1058,9 @@ class MainFrame(wx.Frame):
                 self.thread.join(2)
                 if self.thread.is_alive():
                     logger.warning("Stimulus still active after close")
-                    self.thread.terminate()
-                    self.thread.join(1)
+                    if isinstance(self.thread, multiprocessing.Process):
+                        self.thread.terminate()
+                        self.thread.join(1)
             except Exception as err:
                 logger.error("Error request close_window to stimulus: %s", err)
         else:
@@ -1219,8 +1251,12 @@ class MainFrame(wx.Frame):
         controls_panel.show_patient_cams_button.Hide()
         self.labjack_scan_rate = None
         self.cams.reset_variables()
-        self.hardware_test = False
+        if self.hardware_test:
+            # in case of.
+            self.put_to_stimulus(StimulusMessage.STOP_HARDWARE_TEST)
+            self.hardware_test = False
         self.cam_test.value = False
+        self._stimulus_self_exited = False
         self.launch_args = launch_args
         task = self.task = launch_args["task"].strip()
         self.participant = launch_args["participant"]

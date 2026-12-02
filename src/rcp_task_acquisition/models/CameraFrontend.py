@@ -43,7 +43,6 @@ class CamerasFrontend:
     ):
         self._rcp_context = rcp_context
         self.serial = serial
-        # self.shared = Value(ctypes.c_byte, 0) unused
         self.camaq = Value(ctypes.c_byte, 0)
         self.frmaq = Value(ctypes.c_int, 0)
         self.reset_variables()
@@ -333,7 +332,6 @@ class CamerasFrontend:
         self.startAq()
 
     def stop_recording(self) -> None:
-        # self.shared.value = -1
         self.stopAq()
         time.sleep(2)
 

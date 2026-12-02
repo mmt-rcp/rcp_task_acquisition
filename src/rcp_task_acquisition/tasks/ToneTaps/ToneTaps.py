@@ -75,7 +75,7 @@ class ToneTapsClosed(bases.StimulusBase):
         playTime: float = self.params["tone_delay"]
         clock = core.Clock()
         while self.press_count.value <= self.params["tone_number_per_trial"] - 1:
-            if self._task_end_requested:
+            if self.is_task_end_requested():
                 break
             if GLOBAL_CLOCK.getTime() - gToneTime > playTime:
                 # self.play_tone()
@@ -85,11 +85,9 @@ class ToneTapsClosed(bases.StimulusBase):
                 nPlayed += 1
                 playTime += self.params["inter_tone_interval"]
                 self.timer.value = int(clock.getTime())
-            if self.finish.value == 2:
-                break
         if self.press_count.value <= self.params["tone_number_per_trial"]:
             while True:
-                if self.finish.value == 2 or self._task_end_requested:
+                if self.is_task_end_requested():
                     break
                 if GLOBAL_CLOCK.getTime() - gToneTime > playTime:
                     self.play_tap()
@@ -98,7 +96,8 @@ class ToneTapsClosed(bases.StimulusBase):
                     playTime += self.params["inter_tone_interval"]
                     break
                     self.timer.value = int(clock.getTime())
-        if self.finish.value != 2:
+
+        if not self.is_task_end_requested():
             texts[1].draw()
             self.timer.value = int(clock.getTime())
             self.display.draw_patch()
@@ -106,7 +105,7 @@ class ToneTapsClosed(bases.StimulusBase):
 
         # continuation phase
         while (GLOBAL_CLOCK.getTime() - gToneTime) < (self.params["total_time_before_cutoff"]):
-            if self.finish.value == 2 or self._task_end_requested:
+            if self.is_task_end_requested():
                 break
             self.timer.value = int(clock.getTime())
             time.sleep(0.005)
