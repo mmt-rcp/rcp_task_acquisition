@@ -79,9 +79,9 @@ class Algo:
                 logger.notice("received %s (%r), exiting", err, err)
                 break
             except Exception as err:
-                logger.exception("error during %s: %s", func.__name__, err)
+                logger.exception("error while executing %s: %s", func.__name__, err)
             else:
-                logger.verbose("%s succeeded", func.__name__)
+                logger.verbose("finished executing %s", func.__name__)
 
 
 def put_to_algo(func):

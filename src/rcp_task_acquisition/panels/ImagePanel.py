@@ -30,12 +30,13 @@ class ImagePanel(wx.Panel):
             return
         # logger.debug("on_paint: %s", self)
         try:
-            self.figure.canvas.draw()
+            self.canvas.draw()
         except AttributeError as err:
             logger.debug("on_paint: skipping %s", err)
 
     def on_size(self, event: wx.Event) -> None:
         self.Refresh()
+        self.Update()
         event.Skip()
 
     def updateImage(self) -> None:
@@ -73,7 +74,7 @@ class ImagePanel(wx.Panel):
                     bbox=props,
                 )
             )
-        self.canvas.draw()
+        # self.canvas.draw()
         self.Refresh()
         self.Update()
 
@@ -96,20 +97,23 @@ class ImagePanel(wx.Panel):
                 verticalalignment="top",
                 bbox=props,
             )
-        self.canvas.draw()
+        # self.canvas.draw()
         self.Refresh()
         self.Update()
 
     def draw(self):
-        self.Refresh()
+        # logger.debug("draw called")
+        self.Refresh()  # not entirely sure which one is really needed
+        self.Update()
 
     def reset_sizing(self):
+        logger.debug("reset_resizing called")
         self.canvas.ClearBackground()
-        try:
-            self.canvas.draw()
-        except AttributeError as err:
-            # most likely:
-            # "AttributeError: ‘NoneType’ object has no attribute ‘dpi’"
-            logger.debug("silencing attribute error from canvas.draw(): %s", err)
+        # try:
+        #     self.canvas.draw()
+        # except AttributeError as err:
+        #     # most likely:
+        #     # "AttributeError: ‘NoneType’ object has no attribute ‘dpi’"
+        #     logger.debug("silencing attribute error from canvas.draw(): %s", err)
         self.Refresh()
         self.Update()

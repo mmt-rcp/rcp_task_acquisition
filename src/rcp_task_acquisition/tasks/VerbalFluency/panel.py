@@ -22,6 +22,7 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
     task_trial_item_config = TaskTrialClassConfig(
         "verbal_fluency", "Verbal Fluency", "verbalfluency", VerbalFluency
     )
+    _main_grid: wx.GridBagSizer
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -39,9 +40,8 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         vertical_sizer = wx.BoxSizer(wx.VERTICAL)
         grid = self._main_grid = self._setup_panel()
         vertical_sizer.Add(grid, 0, wx.ALIGN_LEFT | wx.ALL, self.border)
-        vertical_sizer.Add(
-            self.setup_instruction_playback(), 0, wx.ALIGN_LEFT | wx.ALL, self.border
-        )
+        self._video_instruction_grid = self.setup_instruction_playback()
+        vertical_sizer.Add(self._video_instruction_grid, 0, wx.ALIGN_LEFT | wx.ALL, self.border)
         self.SetSizer(vertical_sizer)
 
     def populate_metadata(self, metadata: dict):
@@ -50,8 +50,11 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
     def _set_phonemic_task(self) -> None:
         self.phonemic_list = json.loads(self.initial_list[self.phonemic_choice.GetSelection()])
         self.semantic = self.semantic_list[self.semantic_choice.GetSelection()]
+        if self.trial_num > len(self.phonemic_list) - 1:
+            return
         self.value = self.phonemic_list[self.trial_num]
         self.prompt_text.SetLabel(PHONEMIC_PHRASE.replace("*", self.value))
+        self.prompt_text.Wrap(299)
         self.video_title.SetLabel(f"Trial: {self.value}")
 
     def _setup_panel(self) -> wx.GridBagSizer:
@@ -59,13 +62,16 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         choice = self.phonemic_choice = wx.Choice(
             self, id=wx.ID_ANY, choices=self.initial_list, size=(200, -1)
         )
-        choice.Bind(wx.EVT_CHOICE, lambda _: self._set_phonemic_task())
+        choice.SetSelection(0)
+        # choice.Bind(wx.EVT_CHOICE, lambda _: self._set_phonemic_task())
 
         self.semantic_task = wx.StaticText(self, label="Choose Semantic Category:")
         self.semantic_list = SEMANTIC_LIST
         self.semantic_choice = wx.Choice(
             self, id=wx.ID_ANY, choices=self.semantic_list, size=(200, -1)
         )
+        self.semantic_choice.SetSelection(0)
+        # self.semantic_choice.Bind(wx.EVT_CHOICE, lambda _: self._set_phonemic_task())
 
         self.prompt_text = wx.StaticText(self, label="", size=(300, 50))
         self.seconds_text = wx.StaticText(self, label="", size=(300, -1))
@@ -123,41 +129,36 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         )
         return grid_sizer
 
-    def _set_sub_grid_enabled(self, enabled: bool) -> None:
-        for elem in (
-            self.phonemic_choice,
-            self.semantic_choice,
-            self.phonemic_task,
-            self.semantic_task,
-        ):
-            elem.Enable(enabled)
-
-    def end_trial(self) -> None:
-        super().end_trial()
-        self._set_sub_grid_enabled(False)
-
     def set_begin_trial_enabled(self, enabled: bool = True):
         super().set_begin_trial_enabled(enabled)
-        self.start_video_button.Enable(not enabled)
+        if enabled:
+            if not self.first:
+                self.set_grid_group_enable(self._main_grid, False)
+                self.continue_button.Enable()
+        self.start_video_button.Disable()
 
     def set_trial_running(self, running: bool) -> None:
         super().set_trial_running(running)
-        self._set_sub_grid_enabled(True)
-        self.start_video_button.Disable()  # enabled after select categories
+        if not self.first:
+            self.set_grid_group_enable(self._main_grid, False)
+        self.continue_button.Enable()
 
     def switch_panel(self) -> None:
-        self._set_sub_grid_enabled(False)
+        self._set_phonemic_task()
         self.seconds = 0
         self.seconds_text.SetLabel("Time: 60 secs")
-        self._set_phonemic_task()
         logger.debug("Trial Continued; %s, %s selected", self.phonemic_list, self.semantic)
         logger.debug("value: %s", self.value)
-        self.prompt_text.Wrap(299)
-        self.continue_button.SetValue(False)
+        with wx.EventBlocker(self.continue_button):
+            self.continue_button.SetValue(False)
         self.first = False
         self.trial_num += 1
         self.actual_list.append(self.value)
+        self.video_title.Show()
+        self.prompt_text.Show()
         self.start_video_button.Enable()
+        self.phonemic_choice.Disable()
+        self.semantic_choice.Disable()
         self.Layout()
         self.Update()
 
@@ -211,20 +212,22 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
 
     def run_trial(self, count: int) -> None:
         super().run_trial(count)
-        self._set_sub_grid_enabled(False)
         self.seconds = 60
 
     def start_new_task(self) -> None:
         super().start_new_task()
-        self._set_sub_grid_enabled(True)
         self.trial_num = 0
         self.seconds = 0
         self.first = True
         self.prompt_text.SetLabel("")
         self.seconds_text.SetLabel("")
         self.video_title.SetLabel("")
-        self.start_video_button.SetValue(False)
+        with wx.EventBlocker(self.start_video_button):
+            self.start_video_button.SetValue(False)
         self.start_video_button.SetLabel("Start Video")
-        self.start_video_button.Enable(False)
+        self.start_video_button.Disable()
+        self.prompt_text.Hide()
+        self.video_title.Hide()
+        self.pause_video_button.Disable()
         self.Layout()
         self.Update()
