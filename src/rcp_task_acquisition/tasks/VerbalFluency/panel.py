@@ -56,21 +56,22 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         self.prompt_text.SetLabel(PHONEMIC_PHRASE.replace("*", self.value))
         self.prompt_text.Wrap(299)
         self.video_title.SetLabel(f"Trial: {self.value}")
-        self.start_video_button.Enable()
 
     def _setup_panel(self) -> wx.GridBagSizer:
         self.phonemic_task = wx.StaticText(self, label="Choose Phonemic Category:")
         choice = self.phonemic_choice = wx.Choice(
             self, id=wx.ID_ANY, choices=self.initial_list, size=(200, -1)
         )
-        choice.Bind(wx.EVT_CHOICE, lambda _: self._set_phonemic_task())
+        choice.SetSelection(0)
+        # choice.Bind(wx.EVT_CHOICE, lambda _: self._set_phonemic_task())
 
         self.semantic_task = wx.StaticText(self, label="Choose Semantic Category:")
         self.semantic_list = SEMANTIC_LIST
         self.semantic_choice = wx.Choice(
             self, id=wx.ID_ANY, choices=self.semantic_list, size=(200, -1)
         )
-        self.semantic_choice.Bind(wx.EVT_CHOICE, lambda _: self._set_phonemic_task())
+        self.semantic_choice.SetSelection(0)
+        # self.semantic_choice.Bind(wx.EVT_CHOICE, lambda _: self._set_phonemic_task())
 
         self.prompt_text = wx.StaticText(self, label="", size=(300, 50))
         self.seconds_text = wx.StaticText(self, label="", size=(300, -1))
@@ -131,12 +132,10 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
     def set_begin_trial_enabled(self, enabled: bool = True):
         super().set_begin_trial_enabled(enabled)
         if enabled:
-            sel = self.phonemic_choice.GetSelection()
-            if sel == wx.NOT_FOUND:
-                self.start_video_button.Disable()
             if not self.first:
                 self.set_grid_group_enable(self._main_grid, False)
-        self.continue_button.Enable()
+                self.continue_button.Enable()
+        self.start_video_button.Disable()
 
     def set_trial_running(self, running: bool) -> None:
         super().set_trial_running(running)
@@ -145,12 +144,11 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         self.continue_button.Enable()
 
     def switch_panel(self) -> None:
+        self._set_phonemic_task()
         self.seconds = 0
         self.seconds_text.SetLabel("Time: 60 secs")
-        # self._set_phonemic_task()
         logger.debug("Trial Continued; %s, %s selected", self.phonemic_list, self.semantic)
         logger.debug("value: %s", self.value)
-        # self.prompt_text.Wrap(299)
         with wx.EventBlocker(self.continue_button):
             self.continue_button.SetValue(False)
         self.first = False
@@ -159,8 +157,8 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         self.video_title.Show()
         self.prompt_text.Show()
         self.start_video_button.Enable()
-        self.start_video_button.Show()
-        self.pause_video_button.Show()
+        self.phonemic_choice.Disable()
+        self.semantic_choice.Disable()
         self.Layout()
         self.Update()
 
@@ -224,12 +222,12 @@ class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
         self.prompt_text.SetLabel("")
         self.seconds_text.SetLabel("")
         self.video_title.SetLabel("")
-        self.start_video_button.SetValue(False)
+        with wx.EventBlocker(self.start_video_button):
+            self.start_video_button.SetValue(False)
         self.start_video_button.SetLabel("Start Video")
-        self.start_video_button.Enable(False)
+        self.start_video_button.Disable()
         self.prompt_text.Hide()
         self.video_title.Hide()
-        self.start_video_button.Hide()
-        self.pause_video_button.Hide()
+        self.pause_video_button.Disable()
         self.Layout()
         self.Update()
