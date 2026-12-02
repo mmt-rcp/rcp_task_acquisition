@@ -67,6 +67,9 @@ class Window(PsychoPyWindow):
         # self._patch.draw()
         self.flip()
 
+    def set_patch_light(self, enabled: bool = True):
+        self._patch_is_light = enabled
+
     def switch_patch(self):
         self._patch_is_light = not self._patch_is_light
         self._patch.tex = _highStateTexture if self._patch_is_light else _lowStateTexture

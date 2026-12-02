@@ -63,6 +63,6 @@ class HardwareTest(bases.StimulusBase):
             self.display.switch_patch()
             clock.reset()
         # end while
-        self.display.switch_patch()
+        self.display.set_patch_light(False)
         self.display.draw_patch()
         self.display.flip()
