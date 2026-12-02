@@ -79,7 +79,6 @@ class LaunchPanel:
         self.participant_id_show_list, self.participants_list = (
             self.participant_panel.get_all_participants()
         )
-        logger.info("show_id: %s, list: %s", self.participant_id_show_list, self.participants_list)
         self._set_participants_in_combo(self.participants_list)
 
     def _setup_metadata(self, button_width: wx.Size) -> wx.GridBagSizer:
