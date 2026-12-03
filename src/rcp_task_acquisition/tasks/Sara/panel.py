@@ -18,8 +18,7 @@ class SaraPanel(TrialPanel):
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
         self.current_assessment: str = ""
-        self.previous_assessment: str = ""
-        self.assessment_list: list[str] = list(ASSESMENTS.keys())
+        self.assessment_list: list[str] = list(ASSESMENTS)
         self.assessment_num = 0
         self.actual_assessments: dict[str, dict[str, Any]] = {}
         self.recent_trials: dict[str, int] = {}
@@ -39,12 +38,13 @@ class SaraPanel(TrialPanel):
         self.assessment_choice = wx.Choice(
             self, id=wx.ID_ANY, choices=self.assessment_list, size=(310, -1)
         )
+        self.assessment_choice.SetSelection(0)
+        self.assessment_choice.Bind(wx.EVT_CHOICE, lambda _: self._assessement_changed())
 
         self.edit_button = wx.Button(self, label="Edit Previous Score", size=(150, -1))
-        self.edit_button.Enable(False)
+        self.edit_button.Disable()
         self.seconds_text = wx.StaticText(self, label="Time: 0 secs", size=(300, -1))
-        self.assessment_choice.SetSelection(0)
-        self.assessment_choice.Bind(wx.EVT_CHOICE, lambda _: self.check_can_edit())
+
         grid_sizer = wx.GridBagSizer(7, 6)
         grid_sizer.Add(
             self.assessment_task,
@@ -85,14 +85,25 @@ class SaraPanel(TrialPanel):
         self.edit_button.Bind(wx.EVT_BUTTON, self.edit_score)
         return grid_sizer
 
+    def start_new_task(self) -> None:
+        super().start_new_task()
+        self._assessement_changed()
+
+    def set_begin_trial_enabled(self, enabled: bool = True) -> None:
+        super().set_begin_trial_enabled(enabled)
+        self._assessement_changed()
+
     def set_trial_running(self, running: bool) -> None:
         super().set_trial_running(running)
+        self._assessement_changed()
+        if running:
+            self.edit_button.Disable()
 
     def Hide(self) -> bool:
-        self.close_scoring()
+        self._close_scoring()
         return super().Hide()
 
-    def close_scoring(self):
+    def _close_scoring(self):
         panel = self.scoring_panel
         if panel is None:
             return
@@ -101,9 +112,7 @@ class SaraPanel(TrialPanel):
         panel.Close()
 
     def _create_scoring(self, args: dict | None = None):
-        panel = self.scoring_panel
-        if panel is not None:
-            self.close_scoring()
+        self._close_scoring()
         panel = self.scoring_panel = AssessmentPanel(self.current_assessment, args)
         panel.Bind(wx.EVT_CLOSE, self._on_reset_assessment)
         panel.continue_button.Bind(wx.EVT_BUTTON, self._on_reset_assessment)
@@ -128,7 +137,7 @@ class SaraPanel(TrialPanel):
         # need to unbind to prevent infinite recursion,
         score_panel.Unbind(wx.EVT_CLOSE, handler=self._on_reset_assessment)
         # with this following Close:
-        self.close_scoring()
+        self._close_scoring()
         logger.debug("button: %s, text: %s", button_idx, text)
         assessment_dict = {
             "type": self.current_assessment,
@@ -141,7 +150,6 @@ class SaraPanel(TrialPanel):
             self.assessment_num += 1
         else:
             self.assessment_num = 0
-        self.previous_assessment = self.current_assessment
         self.current_assessment = self.assessment_list[self.assessment_num]
         self.assessment_choice.SetSelection(self.assessment_num)
         logger.debug("edit num: %s", self.edit_num)
@@ -155,7 +163,7 @@ class SaraPanel(TrialPanel):
         self.continue_button.SetLabel("Begin Trial")
         self.continue_button.Enable()
         self.seconds_text.SetLabel("Time: 0 secs")
-        self.check_can_edit()
+        self._assessement_changed()
 
     def get_result(self) -> str:
         return self.current_assessment
@@ -172,7 +180,7 @@ class SaraPanel(TrialPanel):
         self.continue_button.SetLabel("Stop Trial")
         self.recent_trials[cur_asses] = self.trial_number
 
-    def check_can_edit(self) -> None:
+    def _assessement_changed(self) -> None:
         self.assessment_num = self.assessment_choice.GetSelection()
         self.current_assessment = self.assessment_list[self.assessment_num]
         current_present = self.current_assessment in self.recent_trials
@@ -191,11 +199,11 @@ class SaraPanel(TrialPanel):
     def edit_score(self, event: wx.Event) -> None:
         logger.debug(
             "edit: assessment: %s ; recent=%s ; actual=%s",
-            self.previous_assessment,
+            self.current_assessment,
             self.recent_trials,
             self.actual_assessments,
         )
-        val = self.recent_trials[self.previous_assessment]
+        val = self.recent_trials[self.current_assessment]
         self.edit_num = f"trial_{val}"
         args = self.actual_assessments[f"trial_{val}"]
         logger.debug("actual a: %s", self.actual_assessments)
