@@ -1,9 +1,12 @@
+from typing import Any
+
 import numpy as np
 from psychopy import core
 import pyaudio
 import time
 from rcp_task_acquisition.tasks import bases
 from rcp_task_acquisition.utils.logger import get_logger
+from rcp_task_acquisition.utils.typing import TaskMetaData, SharedBool, SharedFloat, SharedInt
 from rcp_task_acquisition.tasks.ReachGrasp.constants import (
     MIN_REST_VAL,
     MAX_REST_VAL,
@@ -11,23 +14,29 @@ from rcp_task_acquisition.tasks.ReachGrasp.constants import (
     SPACING,
 )
 
-logger = get_logger("./tasks/ReachGrasp")
+logger = get_logger(__name__)
 
 
 class ReachGrasp(bases.StimulusBase):
-    def __init__(self, base_vars, grasp, grasp_count):
+    def __init__(
+        self,
+        base_vars: dict[str, Any],
+        grasp: tuple[SharedBool, SharedFloat],
+        grasp_count: SharedInt,
+    ) -> None:
         super().__init__(**base_vars)
         self.trial_count = 0
-        self.hand = None
-        self.grasp_object = None
-        self.hand_dict = {}
-        self.grasp_dict = {}
+        self.hand: str = ""
+        self.grasp_object: str = ""
+        self.hand_dict: dict[str, str] = {}
+        self.grasp_dict: dict[str, str] = {}
+        self.grasp_type = "Grasp"
         self.grasp_ready = grasp[0]
         self.rest_time = grasp[1]
         self.grasp_count = grasp_count
-        self.metadata = {}
+        self.metadata: dict[str, dict[str, Any]] = {}
 
-    def present(self):
+    def present(self) -> None:
         self.timer.value = 0
         self.trial_count += 1
 
@@ -48,15 +57,15 @@ class ReachGrasp(bases.StimulusBase):
         gui_clock = core.Clock()
         for rest_value in range(0, TRIALS_PER_BLOCK):
             self.timer.value = int(gui_clock.getTime())
-            if self.finish.value == 2:
+            if self.is_trial_end_requested():
                 self._end_task()
                 return
 
-            while not self.grasp_ready.value:
+            while not self.grasp_ready.value and not self.is_trial_end_requested():
                 self.timer.value = int(gui_clock.getTime())
-                if self.finish.value == 2:
-                    self._end_task()
-                    return
+            if self.is_trial_end_requested():
+                self._end_task()
+                return
             self.metadata[f"trial_{self.trial_count}"]["rest_times"].append(timing_list[rest_value])
             self.grasp_count.value = rest_value  # +1
 
@@ -67,7 +76,7 @@ class ReachGrasp(bases.StimulusBase):
             logger.debug(f"rest_time = {self.rest_time.value}")
             while clock.getTime() < timing_list[rest_value] - self.rest_time.value:
                 self.timer.value = int(gui_clock.getTime())
-                if self.finish.value == 2:
+                if self.is_trial_end_requested():
                     self._end_task()
                     return
 
@@ -76,14 +85,12 @@ class ReachGrasp(bases.StimulusBase):
             while self.grasp_ready.value:
                 time.sleep(0.001)
                 self.timer.value = int(gui_clock.getTime())
-                if self.finish.value == 2:
+                if self.is_trial_end_requested():
                     self._end_task()
                     return
         # final wait for participant to touch pad before ending the trial
-        while not self.grasp_ready.value:
+        while not self.grasp_ready.value and not self.is_trial_end_requested():
             self.timer.value = int(gui_clock.getTime())
-            if self.finish.value == 2:
-                break
         self._end_task()
 
     def _shuffle_list(self):
@@ -102,18 +109,13 @@ class ReachGrasp(bases.StimulusBase):
         self.display.flip()
         self.play_tone()
 
-    def update_data(self, data):
+    def update_data(self, data: tuple[str, str, str]) -> None:
         self.hand = data[0]
         self.grasp_object = data[1]
         self.grasp_type = data[2]
 
-    def saveMetadata(self, name, sessionFolder):
-        # data = {
-        #     "trial_count": self.trial_count,
-        #     "hand_used": self.hand_dict,
-        #     "grasp_object": self.grasp_dict,
-        # }
-        return self.metadata  # data
+    def saveMetadata(self) -> TaskMetaData:
+        return self.metadata
 
     def play_reach_tone(self, frequency=500, duration=0.25, sample_rate=44100):
         """
