@@ -11,14 +11,13 @@ from rcp_task_acquisition.tasks.Diadochokinesis.constants import (
 )
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
+from . import task_config
 
 logger = get_logger(__name__)
 
 
 class DdkPanel(TrialPanelWithInstructPlayback):
-    task_trial_item_config = TaskTrialClassConfig(
-        "diadochokinesis", "Diadochokinesis", "ddk", Diadochokinesis
-    )
+    task_trial_item_config = task_config
 
     syllable_start_video_button: wx.ToggleButton
     syllable_pause_video_button: wx.ToggleButton

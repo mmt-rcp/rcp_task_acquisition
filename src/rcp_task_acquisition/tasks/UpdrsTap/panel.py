@@ -2,6 +2,7 @@ import wx
 
 from rcp_task_acquisition.panels.TrialPanel import TrialPanelWithInstructPlayback
 from rcp_task_acquisition.tasks.ToneTaps.ToneTaps import ToneTapsClosed
+from rcp_task_acquisition.tasks.UpdrsTap import task_config
 from rcp_task_acquisition.tasks.UpdrsTap.BasicTaps import BasicTaps
 from rcp_task_acquisition.tasks.UpdrsTap.constants import BASIC_TAPS_PATHS, BASIC_TAPS_TIME
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
@@ -11,9 +12,7 @@ logger = get_logger(__name__)
 
 
 class FingerTapPanel(TrialPanelWithInstructPlayback):
-    task_trial_item_config = TaskTrialClassConfig(
-        "motor_task_finger_taps", "Finger Tap: Motor Variant", "fingertapmotor", BasicTaps
-    )
+    task_trial_item_config = task_config
 
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
@@ -139,9 +138,9 @@ class FingerTapPanel(TrialPanelWithInstructPlayback):
 
 
 class ToneTapsPanel(FingerTapPanel):
-    # seems unused
+    # is unused
 
-    task_trial_item_config = TaskTrialClassConfig("tone_taps", "...", "fingertapmotor", BasicTaps)
+    task_trial_item_config = TaskTrialClassConfig("tone_taps", "...", "fingertapmotor")
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)

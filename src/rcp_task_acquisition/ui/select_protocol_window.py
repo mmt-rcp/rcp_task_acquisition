@@ -1,0 +1,136 @@
+from PySide6 import QtWidgets
+
+from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.models.participant import Participant, no_participant
+from rcp_task_acquisition.ui.add_participant_window import AddParticipantWindow
+from rcp_task_acquisition.ui.helpers import call_on_gui, center_window, signals_blocked
+from rcp_task_acquisition.ui.task_master_window import TaskMasterWindow
+from rcp_task_acquisition.ui.ui_select_protocol_window import Ui_select_protocol_window
+
+
+class SelectProtocolWindow(QtWidgets.QMainWindow):
+    def __init__(self, *, core: RcpCore):
+        super().__init__()
+        ui = self.ui = Ui_select_protocol_window()
+        ui.setupUi(self)
+        self._core = core
+        self._main_task = TaskMasterWindow(core=core)
+        add_patient_window = self._add_patient_window = AddParticipantWindow(core=self._core)
+        self.register_core(core)
+        ui.select_protocol_button.clicked.connect(core.launch_task)
+        ui.protocol_combo.currentIndexChanged.connect(
+            lambda: core.select_task(self._selected_task_code)
+        )
+        ui.patient_combo.currentIndexChanged.connect(
+            lambda: core.select_patient(self._selected_patient)
+        )
+        ui.add_patient_button.clicked.connect(lambda: add_patient_window.clear_content().show())
+        ui.del_patient_button.clicked.connect(self._del_patient)
+        ui.modify_patient_button.clicked.connect(
+            lambda: add_patient_window.set_patient(self._selected_patient).show()
+        )
+        ui.patient_details_textEdit.textChanged.connect(self._patient_details_changed)
+        self._populate()
+
+    def _populate(self):
+        ui = self.ui
+        ctx = self._core.context
+        ui.protocol_combo.clear()
+        for task_code in tuple(ctx.tasks_config):
+            ui.protocol_combo.addItem(task_code, task_code)
+        self._core.select_task(ui.protocol_combo.currentData())
+
+    def register_core(self, core: RcpCore) -> None:
+        evt = core.events
+        evt.patient_added += self._on_patient_added
+        evt.patient_removed += self._on_patient_removed
+        evt.patient_selected += self._on_patient_selected
+        evt.task_selected += self._on_task_selected
+        evt.task_exited += self._on_task_exited
+        evt.task_launched += self._on_task_launched
+        self._main_task.register_core(core)
+
+    @property
+    def _selected_task_code(self):
+        return self.ui.protocol_combo.currentData()
+
+    @property
+    def _selected_patient_id(self):
+        return self.ui.patient_combo.currentData()
+
+    @property
+    def _selected_patient(self) -> Participant | None:
+        patient = self._core.patients.get(self._selected_patient_id, None)
+        return None if Participant.is_no_patient(patient) else patient
+
+    @call_on_gui
+    def _on_patient_selected(self, patient: Participant | None) -> None:
+        combo = self.ui.patient_combo
+        idx = combo.findData(None if patient is None else patient.id)
+        with signals_blocked(combo):
+            combo.setCurrentIndex(idx)
+        diagnosis = self.ui.patient_details_textEdit
+        with signals_blocked(diagnosis):
+            diagnosis.setText("" if patient is None else patient.diagnosis)
+
+    @call_on_gui
+    def _on_patient_added(self, patient: Participant) -> None:
+        combo = self.ui.patient_combo
+        idx = combo.findData(patient.id)
+        if idx < 0:
+            combo.addItem(patient.display_name, patient.id)
+        else:
+            combo.setItemText(idx, patient.display_name)
+            if idx == combo.currentIndex():
+                before = self.ui.patient_details_textEdit.toPlainText()
+                if before != patient.diagnosis:
+                    self.ui.patient_details_textEdit.setText(patient.diagnosis)
+
+    @call_on_gui
+    def _on_patient_removed(self, patient: Participant) -> None:
+        combo = self.ui.patient_combo
+        idx = combo.findData(patient.id)
+        combo.removeItem(idx)
+
+    @call_on_gui
+    def _on_task_selected(self, task_code: str):
+        combo = self.ui.protocol_combo
+        with signals_blocked(combo):
+            combo.setCurrentIndex(combo.findData(task_code))
+
+    @call_on_gui
+    def _on_task_launched(self, task_code: str) -> None:
+        self.hide()
+
+    @call_on_gui
+    def _on_task_exited(self):
+        self.show()
+
+    def _del_patient(self) -> None:
+        patient = self._selected_patient
+        if patient is None:
+            return
+        ret = QtWidgets.QMessageBox.question(
+            self, "Confirmation", f"Are you sure you want to delete patient {patient} ?"
+        )
+        if ret == QtWidgets.QMessageBox.StandardButton.Yes:
+            self._core.remove_patient(self._selected_patient_id)
+
+    def _patient_details_changed(self):
+        patient = self._selected_patient
+        if patient is None:
+            return
+        txt = self.ui.patient_details_textEdit.toPlainText().strip()
+        if txt != patient.diagnosis:
+            patient.diagnosis = txt
+            self._core.add_patient(patient)  # ensure it's updated in db
+
+    def show(self) -> None:
+        center_window(self)
+        super().show()
+
+    def close(self) -> bool:
+        self._main_task.hide()
+        self._main_task.close()
+        self._add_patient_window.close()
+        return super().close()

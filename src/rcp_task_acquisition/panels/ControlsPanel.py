@@ -10,11 +10,10 @@ from rcp_task_acquisition.tasks.NBack.panel import NbackPanel
 from rcp_task_acquisition.tasks.ReachGrasp.panel import ReachGraspPanel
 from rcp_task_acquisition.tasks.Sara.panel import SaraPanel
 from rcp_task_acquisition.tasks.ToneTaps.panel import ToneTapsClosedPanel
-from rcp_task_acquisition.tasks.UpdrsTap.panel import FingerTapPanel, ToneTapsPanel
+from rcp_task_acquisition.tasks.UpdrsTap.panel import FingerTapPanel
 from rcp_task_acquisition.tasks.VerbalFluency.panel import VerbalFluencyPanel
 from rcp_task_acquisition.tasks.VerbGeneration.panel import VerbGenerationPanel
 from rcp_task_acquisition.tasks.VowelSpace.panel import VowelSpacePanel
-from rcp_task_acquisition.tasks.utils import get_task_panel_class
 from rcp_task_acquisition.utils.logger import get_logger
 
 logger = get_logger(__name__)

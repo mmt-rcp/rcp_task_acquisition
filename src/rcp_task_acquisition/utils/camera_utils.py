@@ -1,7 +1,10 @@
+import PySpin
 import numpy as np
 import pandas as pd
 
+from rcp_task_acquisition.panels.HardwarePanel import logger
 from rcp_task_acquisition.utils.logger import get_logger
+from rcp_task_acquisition.utils.multiprocess import ProcessWithLogging
 
 logger = get_logger(__name__)
 
@@ -38,3 +41,39 @@ def identify_dropped_frames(timestamp_file, frame_rate):
         return dropped_frame_count, total_frames, current_frame
     logger.debug("Using frame count")
     return missing_count, frame_len + missing_count, frame_len
+
+
+class CamProcessListCameras(ProcessWithLogging):
+    """
+    For some reason the PySpin instance does not like being created on the main thread.
+    (it works here and then will cause freezing when trying to run the main gui)
+    So our current fix is to put it on its own process
+
+    Attributes:
+        cam_serial_numbers (list): a list of the cameras that pyspin can currently
+                                   access.
+    """
+
+    def __init__(self, cam_queue):
+        super().__init__()
+        self.cam_queue = cam_queue
+
+    def run(self):
+        system = PySpin.System.GetInstance()
+        cam_list = system.GetCameras()
+        count = 0
+        for camera in cam_list:
+            nodemap_tldevice = camera.GetTLDeviceNodeMap()
+            node_device_serial_number = PySpin.CStringPtr(
+                nodemap_tldevice.GetNode("DeviceSerialNumber")
+            )
+            if PySpin.IsReadable(node_device_serial_number):
+                logger.debug(node_device_serial_number.GetValue())
+                self.cam_queue.put(node_device_serial_number.GetValue())
+                count += 1
+            camera.DeInit()
+            del camera
+        self.cam_queue.put("done")
+        cam_list.Clear()
+
+        system.ReleaseInstance()
