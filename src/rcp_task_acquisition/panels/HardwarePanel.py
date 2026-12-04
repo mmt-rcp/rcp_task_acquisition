@@ -2,11 +2,11 @@ from dataclasses import dataclass
 from multiprocessing import Queue
 from typing import Any
 
-import PySpin
 import wx
 
 from rcp_task_acquisition.models.Warnings import WarnCat, WarningHandler
 from rcp_task_acquisition.utils import config, constants
+from rcp_task_acquisition.utils.camera_utils import CamProcessListCameras
 from rcp_task_acquisition.utils.config import HardwareItem, RcpTasksGroupConfig
 from rcp_task_acquisition.utils.constants import (
     ANALOG_RANGES,
@@ -15,7 +15,6 @@ from rcp_task_acquisition.utils.constants import (
     LABJACK_PIN_LIST,
 )
 from rcp_task_acquisition.utils.logger import get_logger
-from rcp_task_acquisition.utils.multiprocess import ProcessWithLogging
 from rcp_task_acquisition.utils.run_context import RcpRunContext
 
 logger = get_logger(__name__)
@@ -44,42 +43,6 @@ class CameraRow:
     flip_vid: wx.CheckBox
     in_use_all: bool = False
     in_use_protocol: bool = False
-
-
-class CamProcessListCameras(ProcessWithLogging):
-    """
-    For some reason the PySpin instance does not like being created on the main thread.
-    (it works here and then will cause freezing when trying to run the main gui)
-    So our current fix is to put it on its own process
-
-    Attributes:
-        cam_serial_numbers (list): a list of the cameras that pyspin can currently
-                                   access.
-    """
-
-    def __init__(self, cam_queue):
-        super().__init__()
-        self.cam_queue = cam_queue
-
-    def run(self):
-        system = PySpin.System.GetInstance()
-        cam_list = system.GetCameras()
-        count = 0
-        for camera in cam_list:
-            nodemap_tldevice = camera.GetTLDeviceNodeMap()
-            node_device_serial_number = PySpin.CStringPtr(
-                nodemap_tldevice.GetNode("DeviceSerialNumber")
-            )
-            if PySpin.IsReadable(node_device_serial_number):
-                logger.debug(node_device_serial_number.GetValue())
-                self.cam_queue.put(node_device_serial_number.GetValue())
-                count += 1
-            camera.DeInit()
-            del camera
-        self.cam_queue.put("done")
-        cam_list.Clear()
-
-        system.ReleaseInstance()
 
 
 class HardwarePanel(wx.Panel):
