@@ -1,3 +1,7 @@
+import multiprocessing
+import queue
+import typing
+
 import PySpin
 import numpy as np
 import pandas as pd
@@ -54,26 +58,42 @@ class CamProcessListCameras(ProcessWithLogging):
                                    access.
     """
 
-    def __init__(self, cam_queue):
+    def __init__(self):
         super().__init__()
-        self.cam_queue = cam_queue
+        self.cam_queue = multiprocessing.Queue(maxsize=1)
+
+    @classmethod
+    def get_serials(cls, *, timeout=5) -> list[str]:
+        self = cls()
+        self.start()
+        self.join(timeout)
+        if self.is_alive():
+            self.terminate()
+            self.join(1)
+        try:
+            res = self.cam_queue.get(timeout=0.5)
+            res = typing.cast(list[str], res)
+        except queue.Empty:
+            logger.warning("no result from cameras list process")
+            res = []
+        return res
 
     def run(self):
         system = PySpin.System.GetInstance()
         cam_list = system.GetCameras()
         count = 0
+        serials = []
         for camera in cam_list:
             nodemap_tldevice = camera.GetTLDeviceNodeMap()
             node_device_serial_number = PySpin.CStringPtr(
                 nodemap_tldevice.GetNode("DeviceSerialNumber")
             )
             if PySpin.IsReadable(node_device_serial_number):
-                logger.debug(node_device_serial_number.GetValue())
-                self.cam_queue.put(node_device_serial_number.GetValue())
+                serial = node_device_serial_number.GetValue()
+                serials.append(serial)
                 count += 1
             camera.DeInit()
             del camera
-        self.cam_queue.put("done")
+        self.cam_queue.put(serials)
         cam_list.Clear()
-
         system.ReleaseInstance()

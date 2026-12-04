@@ -240,15 +240,8 @@ class HardwarePanel(wx.Panel):
             self.cam_serial_numbers.append(cam.serial)
 
     def _get_serial_numbers(self) -> None:
-        cam_queue: Queue[Any] = Queue()
-        camera = CamProcessListCameras(cam_queue)
-        camera.start()
-        while True:
-            serial_number = cam_queue.get()
-            if serial_number == "done":
-                break
-            self.cam_serial_numbers.append(serial_number)
-        camera.join()
+        serials = CamProcessListCameras.get_serials()
+        self.cam_serial_numbers.extend(serials)
         if len(self.cam_serial_numbers) == 0:
             logger.warning("No camera serial number found in listing cameras, using config data")
             self._get_serial_numbers_from_config()
