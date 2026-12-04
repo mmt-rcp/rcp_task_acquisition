@@ -5,7 +5,7 @@ import multiprocessing.queues as mp_queues
 import os
 import queue
 import threading
-from multiprocessing import Process
+from multiprocessing import Process, synchronize
 from typing import Callable
 
 from rcp_task_acquisition.utils.logger import get_logger
@@ -20,51 +20,6 @@ logger = get_logger(__name__)
 
 def void_run_no_target(self):
     logger.warning("%s did not declared a target or custom run", self.__class__)
-
-
-def relay_to_proc(func: Callable):
-    """With ProcessWithRemoteFunction, this allows to call `proc.meth(...)` on the parent process,
-    or eventually on any other process, and have the call relayed to the actual related process (`proc`) itself"""
-
-    @functools.wraps(func)
-    def wrapped(self: "ProcessWithRemoteFunction", *args, **kwargs):
-        if os.getpid() == self.pid:
-            func(*args, **kwargs)
-        else:
-            self._queue.put((func.__name__, args, kwargs))
-
-    return wrapped
-
-
-class ProcessWithRemoteFunction(Process):
-    def __init__(self, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
-        self._queue: mp_queues.Queue[None | tuple[str, tuple, dict]] = mp_queues.Queue(maxsize=64)
-
-    def stop(self, *, join: bool = True):
-        self._queue.put(None)
-        if join:
-            self.join()
-
-    def run(self) -> None:
-        cmd_q = self._queue
-        while True:
-            try:
-                raw = cmd_q.get(timeout=1)
-            except queue.Empty:
-                continue
-            if raw is None:
-                logger.verbose("received None, exiting")
-                break
-            cmd, args, kwargs = raw
-            func: Callable | None = getattr(self, cmd, None)
-            if func is None:
-                logger.error("unknown command: %s", cmd)
-                continue
-            try:
-                func(*args, **kwargs)  # type: ignore
-            except Exception as err:
-                logger.exception("%s failed: %s", cmd, err)
 
 
 class ProcessWithLogging(Process):
@@ -114,11 +69,18 @@ class ProcessWithLogging(Process):
             raise
 
 
+class ProcessWithCommandsThreadLocals(threading.local):
+    ack_event: synchronize.Event | None = None
+    wait_ack: bool = False
+    wait_ack_timeout: float | None = None
+
+
 class ProcessWithCommands(ProcessWithLogging):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, target=self._pre_start_commands_handler, **kwargs)
         self._command_queue = multiprocessing.Queue(maxsize=32)
         self._exit_requested = False
+        self._locals = ProcessWithCommandsThreadLocals()
 
     @classmethod
     def __init_subclass__(cls) -> None:
@@ -133,8 +95,22 @@ class ProcessWithCommands(ProcessWithLogging):
             if self.pid == os.getpid():
                 func(self, *args, **kwargs)
             else:
-                data = func.__name__, (args, None if len(kwargs) == 0 else kwargs)
+                locs = self._locals
+                if locs.wait_ack:
+                    evt = locs.ack_event
+                    if evt is None:
+                        evt = locs.ack_event = multiprocessing.Event()
+                else:
+                    evt = None
+                data = func.__name__, (args, None if len(kwargs) == 0 else kwargs), evt
+                if evt is not None:
+                    evt.clear()
                 self._command_queue.put(data, timeout=timeout)
+                if evt is not None:
+                    if not evt.wait(locs.wait_ack_timeout):
+                        logger.warning(
+                            "timeout wait ack on %s ; but continuing anyway", func.__name__
+                        )
 
         return wrapped
 
@@ -176,8 +152,9 @@ class ProcessWithCommands(ProcessWithLogging):
             if raw is None:
                 logger.verbose("received None, exiting")
                 break
+            evt: synchronize.Event | None
             try:
-                cmd, (args, kwargs) = raw
+                cmd, (args, kwargs), evt = raw
             except (TypeError, ValueError):
                 logger.error("invalid data: %s ; exiting", raw)
                 break  # don't even try to continue, fatal error.
@@ -194,5 +171,8 @@ class ProcessWithCommands(ProcessWithLogging):
                 break
             except Exception as err:
                 logger.exception("failed exec %s: %s", cmd, err)
+            finally:
+                if evt is not None:
+                    evt.set()
 
         self._exit_requested = True
