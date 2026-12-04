@@ -4,6 +4,7 @@ import wx
 
 import rcp_task_acquisition.tasks.VerbGeneration.constants as c
 from rcp_task_acquisition.panels.TrialPanel import TrialPanel
+from rcp_task_acquisition.tasks.VerbGeneration import task_config
 from rcp_task_acquisition.tasks.VerbGeneration.VerbGeneration import VerbGeneration
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
@@ -12,9 +13,7 @@ logger = get_logger(__name__)
 
 
 class VerbGenerationPanel(TrialPanel):
-    task_trial_item_config = TaskTrialClassConfig(
-        "verb_generation", "Verb Generation", "verbgeneration", VerbGeneration
-    )
+    task_trial_item_config = task_config
 
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)

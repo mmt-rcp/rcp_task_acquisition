@@ -1,13 +1,9 @@
-import os
-from pathlib import Path
-
 import wx
 
 from rcp_task_acquisition.tasks.NaturalisticSpeech import constants
 from rcp_task_acquisition.panels.TrialPanel import TrialPanel
-from rcp_task_acquisition.tasks.NaturalisticSpeech.NaturalisticSpeech import NaturalisticSpeech
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
+from . import task_config
 
 logger = get_logger(__name__)
 
@@ -20,9 +16,7 @@ _accepted_images_ext = (
 
 
 class NaturalisticSpeechPanel(TrialPanel):
-    task_trial_item_config = TaskTrialClassConfig(
-        "naturalistic_speech", "Naturalistic Speech", "naturalisticspeech", NaturalisticSpeech
-    )
+    task_trial_item_config = task_config
 
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
