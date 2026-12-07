@@ -3,7 +3,6 @@ import platform
 from enum import Enum
 from pathlib import Path
 
-from psychopy import core
 
 CODE_DIR = Path(__file__).resolve().parent.parent  # src/rcp_task_aquisition
 REPO_BASE_DIR = CODE_DIR.parent.parent  # top repo dir
@@ -94,6 +93,7 @@ LABJACK_PIN_LIST: list[str] = [
 ]
 
 ANALOG_RANGES = [11, 9.6, 4.8, 2.4, 1.2, 0.6, 0.3, 0.15, 0.075, 0.036, 0.015]
+ANALOG_STRINGS = list(map(str, ANALOG_RANGES))
 
 # Camera val constants
 DOWNSAMPLE_VAL = 2
@@ -102,9 +102,6 @@ CAM_MAX_WIDTH = 1440
 
 # constants for gui layout
 RGB_COLOR = (54, 54, 54)
-
-# shorter name for the global clock
-GLOBAL_CLOCK = core.monotonicClock
 
 # sound constants
 VOLUME = 0.125  # range [0.0, 1.0]
