@@ -1,0 +1,50 @@
+from PySide6 import QtWidgets
+from typing_extensions import Self
+
+from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.models.participant import Participant, no_participant
+from rcp_task_acquisition.ui.ui_add_participant_window import Ui_add_participant_window
+
+
+class AddParticipantWindow(QtWidgets.QMainWindow):
+    def __init__(self, parent: QtWidgets.QWidget | None = None, *, core: RcpCore):
+        super().__init__(parent)
+        self._core = core
+        ui = self.ui = Ui_add_participant_window()
+        ui.setupUi(self)
+        ui.add_patient_button.clicked.connect(self._add_patient)
+
+    def _add_patient(self) -> None:
+        ui = self.ui
+        patient = Participant(
+            id=ui.id_line_edit.text().strip(),
+            last_name=ui.last_name_line_edit.text().strip(),
+            first_name=ui.first_name_line_edit.text().strip(),
+            diagnosis=ui.diagnosis_line_edit.text().strip(),
+        )
+        if not patient.id or not patient.last_name or not patient.first_name:
+            QtWidgets.QMessageBox.warning(self, "Error", "Patient Data empty")
+            return
+        self.hide()
+        self._core.add_patient(patient, select=True)
+
+    def clear_content(self) -> Self:
+        ui = self.ui
+        ui.id_line_edit.setEnabled(True)
+        for widget in ui.centralwidget.children():
+            if isinstance(widget, QtWidgets.QLineEdit):
+                widget.setText("")
+        return self
+
+    def set_patient(self, patient: Participant | None) -> Self:
+        if Participant.is_no_patient(patient):
+            self.clear_content()
+        else:
+            assert isinstance(patient, Participant)
+            ui = self.ui
+            ui.id_line_edit.setText(str(patient.id))
+            ui.id_line_edit.setEnabled(False)
+            ui.first_name_line_edit.setText(patient.first_name)
+            ui.last_name_line_edit.setText(patient.last_name)
+            ui.diagnosis_line_edit.setText(patient.diagnosis)
+        return self
