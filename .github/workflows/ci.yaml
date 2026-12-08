@@ -128,7 +128,7 @@ jobs:
           # during install of the project below, this allows some other dependencies to be upgraded,
           # and uninstalled from that system path.
     - name: Prepare build
-      run: pip install build
+      run: pip install build  # pyside6 ruff
     - name: Build wheel
       shell: bash
       run: |
@@ -147,6 +147,14 @@ jobs:
         # NB: for now need install as editable, for inline config files
     - name: Install Result
       run: pip list
+#    - name: reinstall pyside
+#      run: |
+#        pip uninstall -y PyQt6 PyQt6-Qt6 PyQt6_sip
+#        pip install --force-reinstall PySide6 PySide6_Addons PySide6_Essentials
+    - name: check
+      run: |
+        python -m site
+        python -c "import sys; print(sys.path)"
     - name: Setup headless display
       if: matrix.os != 'windows-latest'
       # required for pyglet which tries to list the monitors, when it's imported...
