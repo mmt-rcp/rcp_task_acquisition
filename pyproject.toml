@@ -2,9 +2,10 @@
 requires = [
 	"setuptools >= 75.0",
 	"setuptools-scm >= 9.2.2, < 10",
+	"pyside6 >= 6.10, < 7",
+	"ruff >= 0.17, < 1",
 ]
 build-backend = "setuptools.build_meta"
-
 
 [project]
 name = "rcp-task-acquisition"
