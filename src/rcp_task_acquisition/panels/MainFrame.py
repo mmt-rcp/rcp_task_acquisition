@@ -79,8 +79,8 @@ class MainFrame(wx.Frame):
 
     trial_panel: TrialPanel
 
-    cameras_live_timer_refresh_delay_ms = 150
-    patient_monitor_view_refresh_delay_ms = 150
+    cameras_live_timer_refresh_delay_ms = 50
+    patient_monitor_view_refresh_delay_ms = 50
 
     def __init__(self, parent: wx.Window | None = None, *, rcp_context: RcpRunContext) -> None:
         self._rcp_context = rcp_context
@@ -245,7 +245,6 @@ class MainFrame(wx.Frame):
         self.x1 = 0
         self.y1 = 0
         self.frmDims = [0, 1080, 0, 1440]
-        self.frmaq = self.cams.frmaq
 
         self.dtype = "uint8"
         self.size = self.frmDims[1] * self.frmDims[3] * 3
@@ -290,7 +289,7 @@ class MainFrame(wx.Frame):
         self.video_lock = mp.Event()
         self.thread = StimulusThread(
             self.msgq,
-            self.frmaq,
+            self.cams.frmaq,
             psychopy_monitor,  # screen_settings,
             self.task,
             self.button_pressed,
