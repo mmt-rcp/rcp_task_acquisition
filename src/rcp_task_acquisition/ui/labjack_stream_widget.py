@@ -255,3 +255,17 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         self.test_focus = plot
         plot.set_visible(False)
         self.canvas.draw_idle()
+
+    def update_yaxis(self, y_points, index: int, min_old: float, max_old: float) -> None:
+        if index == -1:
+            return
+        assert 0 <= index < len(self.lines)
+        plot = self.lines[index]
+        # min_old = float(self.voltage[lj_value][0])
+        # max_old = float(self.voltage[lj_value][1])
+        min_new = -1
+        max_new = 7
+        y_points = np.array(y_points)
+        y_points = (((y_points - min_old) * (max_new - min_new)) / (max_old - min_old)) + min_new
+        plot.set_ydata(y_points)
+        plot.set_visible(True)
