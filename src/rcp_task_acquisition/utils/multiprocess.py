@@ -82,6 +82,14 @@ class ProcessWithCommands(ProcessWithLogging):
         self._exit_requested = False
         self._locals = ProcessWithCommandsThreadLocals()
 
+    def start(self):
+        # detach locals temporarily to allow start, thread locals can't be pickled to new process.
+        locs, self._locals = self._locals, None
+        try:
+            super().start()
+        finally:
+            self._locals = locs
+
     @classmethod
     def __init_subclass__(cls) -> None:
         cls.__orig_run = cls.run
