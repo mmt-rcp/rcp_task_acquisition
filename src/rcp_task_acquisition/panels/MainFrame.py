@@ -79,8 +79,8 @@ class MainFrame(wx.Frame):
 
     trial_panel: TrialPanel
 
-    cameras_live_timer_refresh_delay_ms = 150
-    patient_monitor_view_refresh_delay_ms = 150
+    cameras_live_timer_refresh_delay_ms = 50
+    patient_monitor_view_refresh_delay_ms = 50
 
     def __init__(self, parent: wx.Window | None = None, *, rcp_context: RcpRunContext) -> None:
         self._rcp_context = rcp_context
