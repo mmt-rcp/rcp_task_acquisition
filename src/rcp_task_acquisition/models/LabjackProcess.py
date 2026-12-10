@@ -6,7 +6,6 @@ from multiprocessing import sharedctypes
 from pathlib import Path
 from typing import Optional, Any
 
-import PySpin
 import numpy as np
 from labjack import ljm
 
@@ -333,6 +332,6 @@ class LabJackDataStream(ProcessWithCommands):
         self._disconnect()
         try:
             ljm.closeAll()
-        except PySpin.SpinnakerException as err:
+        except ljm.LJMError as err:
             logger.warning("ljm.closeAll() failed: %s ; but continuing", err)
         self.numpy_arr[:] = np.nan
