@@ -3,7 +3,6 @@ import wx
 import wx.lib.dialogs
 from matplotlib.backends.backend_wxagg import FigureCanvasWxAgg as FigureCanvas
 from matplotlib.figure import Figure
-from pyarrow.lib import Sequence
 
 from rcp_task_acquisition.utils.logger import get_logger
 

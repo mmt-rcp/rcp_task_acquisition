@@ -1,7 +1,5 @@
 import time
 
-from psychopy import core
-
 from rcp_task_acquisition.tasks import bases
 from rcp_task_acquisition.utils.logger import get_logger
 
@@ -18,6 +16,8 @@ class HardwareTest(bases.StimulusBase):
         self.display.switch_patch()
         self.display.draw_patch()
         self.display.flip()
+        from psychopy import core
+
         clock = core.Clock()
         logger.debug("before present loop ; flash=%s clock=%s", self.flash_time, clock.getTime())
         while not self.is_trial_end_requested():

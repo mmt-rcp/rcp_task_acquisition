@@ -1,5 +1,6 @@
 import ctypes
 import io
+import platform
 import threading
 import time
 from multiprocessing import sharedctypes
@@ -173,6 +174,12 @@ class LabJackDataStream(ProcessWithCommands):
         logger.info("opened %s for writing", path)
 
     def run(self):
+        if platform.system() == "Windows":
+            # NB: this is somehow required since we've removed (useless) import (direct or indirect) of psychopy
+            # in this process.
+            winmm = ctypes.WinDLL("winmm")
+            if winmm.timeBeginPeriod(1) != 0:
+                raise RuntimeError("Could not set timeBeginPeriod(1)")
         try:
             self._run()
         finally:
@@ -185,7 +192,9 @@ class LabJackDataStream(ProcessWithCommands):
 
     def _run(self):
         set_high_prio()
-        logger.debug("Start labjack stream.")
+        import sys
+
+        logger.notice("Start labjack stream. psychopy=%s", sys.modules.get("psychopy"))
         data_1 = None
         data_2 = None
         debounce = 0

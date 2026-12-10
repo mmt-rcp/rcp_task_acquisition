@@ -1,28 +1,15 @@
-import os
-from pathlib import Path
-
 import wx
 
 from rcp_task_acquisition.tasks.NaturalisticSpeech import constants
 from rcp_task_acquisition.panels.TrialPanel import TrialPanel
-from rcp_task_acquisition.tasks.NaturalisticSpeech.NaturalisticSpeech import NaturalisticSpeech
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
+from . import task_config
 
 logger = get_logger(__name__)
 
 
-_accepted_images_ext = (
-    ".jpg",
-    ".jpeg",
-    ".png",
-)
-
-
 class NaturalisticSpeechPanel(TrialPanel):
-    task_trial_item_config = TaskTrialClassConfig(
-        "naturalistic_speech", "Naturalistic Speech", "naturalisticspeech", NaturalisticSpeech
-    )
+    task_trial_item_config = task_config
 
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
@@ -47,12 +34,9 @@ class NaturalisticSpeechPanel(TrialPanel):
         Returns:
             message (wx dialog panel)
         """
-        images = list(
-            imp for imp in constants.IMG_DIR.glob("*") if imp.name.endswith(_accepted_images_ext)
-        )
         image_paths = self._image_paths = []
         image_names = self._image_names = []
-        for imp in images:
+        for imp in constants.IMAGE_PATHS:
             image_paths.append(imp.as_posix())
             image_names.append(imp.name)
         image_names.extend(constants.NON_IMAGE_TASKS)
