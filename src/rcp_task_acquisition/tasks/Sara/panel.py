@@ -5,9 +5,7 @@ import wx.grid
 
 from rcp_task_acquisition.panels.TrialPanel import TrialPanel
 from rcp_task_acquisition.tasks.Sara import task_config
-from rcp_task_acquisition.tasks.Sara.Sara import Sara
 from rcp_task_acquisition.tasks.Sara.constants import ASSESMENTS
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
 
 logger = get_logger(__name__)

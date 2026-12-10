@@ -3,9 +3,8 @@ from typing import Any
 
 import wx
 
-from rcp_task_acquisition.panels.TrialPanel import TrialPanel, TrialPanelWithInstructPlayback
+from rcp_task_acquisition.panels.TrialPanel import TrialPanelWithInstructPlayback
 from rcp_task_acquisition.tasks.VerbalFluency import task_config
-from rcp_task_acquisition.tasks.VerbalFluency.VerbalFluency import VerbalFluency
 from rcp_task_acquisition.tasks.VerbalFluency.constants import (
     PHONEMIC_LIST,
     PHONEMIC_PHRASE,

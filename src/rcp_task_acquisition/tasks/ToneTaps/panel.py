@@ -2,9 +2,7 @@ import wx
 
 from rcp_task_acquisition.panels.TrialPanel import TrialPanelWithInstructPlayback
 from rcp_task_acquisition.tasks.ToneTaps import task_config
-from rcp_task_acquisition.tasks.ToneTaps.ToneTaps import ToneTapsClosed
 from rcp_task_acquisition.tasks.ToneTaps.constants import IVRY_TAPS_VIDEO_PATHS
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
 
 logger = get_logger(__name__)

@@ -2,8 +2,6 @@ import wx
 
 from rcp_task_acquisition.panels.TrialPanel import TrialPanel
 from rcp_task_acquisition.tasks.ReachGrasp import task_config
-from rcp_task_acquisition.tasks.ReachGrasp.ReachGrasp import ReachGrasp
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 
 
 class ReachGraspPanel(TrialPanel):

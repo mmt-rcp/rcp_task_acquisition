@@ -5,8 +5,6 @@ import wx
 import rcp_task_acquisition.tasks.VerbGeneration.constants as c
 from rcp_task_acquisition.panels.TrialPanel import TrialPanel
 from rcp_task_acquisition.tasks.VerbGeneration import task_config
-from rcp_task_acquisition.tasks.VerbGeneration.VerbGeneration import VerbGeneration
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
 
 logger = get_logger(__name__)
