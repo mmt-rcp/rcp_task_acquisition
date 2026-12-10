@@ -1,12 +1,15 @@
+import ctypes
 import enum
+import multiprocessing as mp
 from collections.abc import Callable
 from typing import Protocol, TypeVar
 
+from rcp_task_acquisition.algo import put_to_algo
 from rcp_task_acquisition.labjack_frontend import LabJackFrontend
 from rcp_task_acquisition.models.CameraProcess import multiCam_DLC_Cam
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
-from rcp_task_acquisition.utils import config
+from rcp_task_acquisition.utils import config, constants
 from rcp_task_acquisition.utils.config import RcpTasksGroupConfig
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.observable_object import EventHandler, ObservableObject
@@ -74,7 +77,21 @@ class RcpCore:
         self._active_cameras: list[multiCam_DLC_Cam] = []
         self._available_serials: list[str] = []
         #
-        self._labjack = LabJackFrontend()
+        self.button_pressed = mp.Value(ctypes.c_bool, False)
+        self.press_count = mp.Value(ctypes.c_int, 0)
+        #
+        self.grasp_ready = (
+            mp.Value(ctypes.c_bool, False),
+            mp.Value(ctypes.c_float, 0),
+        )
+        self.grasp_count = mp.Value(ctypes.c_int, 0)
+        #
+        self._labjack = LabJackFrontend(
+            constants.PLOT_LENGTH,  # todo: pass length from config
+            button_pressed=self.button_pressed,
+            press_count=self.press_count,
+            grasp_ready=self.grasp_ready,
+        )
         self._serial_dev = SerialDevice()
 
     @property
@@ -242,13 +259,20 @@ class RcpCore:
     def start_hardware_test(self) -> None:
         if self._state == CoreState.TASK_TRIAL_RUNNING:
             raise ValueError(f"hardware test refused when trial running")
+        self._start_hard_test()
+
+    @put_to_algo
+    def _start_hard_test(self):
         logger.info("starting hardware test")
         self.hardware_test_running = True
+        self._labjack.start_labjack()
         self.events.hardware_test_started()
 
+    @put_to_algo
     def stop_hardware_test(self) -> None:
         if not self.hardware_test_running:
             return
         logger.info("stopping hardware test")
         self.hardware_test_running = False
+        self._labjack.stop_labjack()
         self.events.hardware_test_stopped()
