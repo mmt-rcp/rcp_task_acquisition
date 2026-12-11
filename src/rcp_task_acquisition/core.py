@@ -64,15 +64,14 @@ class CoreState(str, enum.Enum):
 
 class RcpCore:
     def __init__(self, rcp_context: RcpRunContext):
+        self.events = RcpCoreEvents()
         self._ctx = rcp_context
         self._state = CoreState.IDLE
-        self.events = RcpCoreEvents()
         self._selected_task_code: str | None = None
         self._selected_patient: Participant | None = None
         self._patients: dict[ParticipantIdType | None, Participant] = {
             None: no_participant,
         }
-        self._tasks_config: RcpTasksGroupConfig = RcpTasksGroupConfig()
         self.hardware_test_running: bool = False
         self._active_cameras: list[multiCam_DLC_Cam] = []
         self._available_serials: list[str] = []
@@ -178,7 +177,7 @@ class RcpCore:
 
     @property
     def tasks_list(self) -> list[str]:
-        return list(self._tasks_config)
+        return self._ctx.tasks_config.keys_as_str()
 
     @property
     def task_code(self) -> str | None:
