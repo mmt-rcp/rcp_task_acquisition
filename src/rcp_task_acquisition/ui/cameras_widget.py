@@ -1,7 +1,9 @@
 import matplotlib as mpl
 import matplotlib.axes
+import matplotlib.image
 import matplotlib.text
 import matplotlib.backend_bases
+import numpy as np
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -9,15 +11,21 @@ from matplotlib.figure import Figure
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
+from rcp_task_acquisition.models.Crop import Crop
+from rcp_task_acquisition.utils.camera_settings import CamSettings
 from rcp_task_acquisition.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 
 class CamerasWidget(QFrame):
+    """2-cams viewer"""
+
     def __init__(self, parent: QWidget | None = None):
         self.axes: list[matplotlib.axes.Axes] = []
         self.texts: list[matplotlib.text.Text] = []
+        self.frames: list[matplotlib.image.AxesImage] = []
+        self.crop = Crop()
         super().__init__(parent)
         # equivalent of wx.SUNKEN_BORDER
         self.setFrameStyle(QFrame.Shape.Panel | QFrame.Shadow.Sunken)
@@ -33,8 +41,42 @@ class CamerasWidget(QFrame):
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.layout_.addWidget(self.canvas, 1)
-        self._crop_enabled = False
-        self._create_plots()
+
+        """
+        Switching to a toggle method so there will always be only 2 cameras at a time
+        """
+        column_count = 2
+        row_pos = 0.005
+        row_inc = 0.5
+        # self.figure.clear()
+        self.figure.patch.set_facecolor("none")
+        props = {
+            "boxstyle": "square",
+            "facecolor": (0.8, 0.8, 0.8),
+            "edgecolor": (0.1, 0.1, 0.1),
+            "alpha": 0.75,
+        }
+        for idx in range(column_count):
+            axis = self.figure.add_subplot(1, column_count, idx + 1, frameon=True)
+            self.axes.append(axis)
+            axis.set_position((row_pos, 0.005, 0.49, 0.99))
+            row_pos += row_inc
+            axis.xaxis.set_visible(False)
+            axis.yaxis.set_visible(False)
+            self.texts.append(
+                axis.text(
+                    5,
+                    5,
+                    str(idx),
+                    fontsize=8,
+                    color=(0.9, 0.9, 0.9),
+                    verticalalignment="top",
+                    bbox=props,
+                )
+            )
+            img = axis.imshow(np.ndarray((0, 0), dtype=np.uint8))
+            self.frames.append(img)
+        self._redraw()
 
     # ------------------------------------------------------------------
     # Qt events (replace EVT_PAINT / EVT_SIZE bindings)
@@ -58,41 +100,21 @@ class CamerasWidget(QFrame):
         except AttributeError as err:
             logger.debug("redraw: skipping %s", err)
 
-    def _create_plots(self) -> None:
-        """
-        Switching to a toggle method so there will always be only 2 cameras at a time
-        """
-        column_count = 2
-        row_pos = 0.005
-        row_inc = 0.5
-        self.figure.clear()
-        self.axes = []
-        self.figure.patch.set_facecolor("none")
-        props = {
-            "boxstyle": "square",
-            "facecolor": (0.8, 0.8, 0.8),
-            "edgecolor": (0.1, 0.1, 0.1),
-            "alpha": 0.75,
-        }
-        self.texts = []
-        for idx in range(column_count):
-            axis = self.figure.add_subplot(1, column_count, idx + 1, frameon=True)
-            self.axes.append(axis)
-            axis.set_position((row_pos, 0.005, 0.49, 0.99))
-            row_pos += row_inc
-            axis.xaxis.set_visible(False)
-            axis.yaxis.set_visible(False)
-            self.texts.append(
-                axis.text(
-                    5,
-                    5,
-                    str(idx),
-                    fontsize=8,
-                    color=(0.9, 0.9, 0.9),
-                    verticalalignment="top",
-                    bbox=props,
-                )
-            )
+    def update_cams(self, cam0: CamSettings, cam1: CamSettings) -> None:
+        for prev in self.frames:
+            prev.remove()
+        self.frames.clear()
+        cams = cam0, cam1
+        self.crop = Crop()
+        for idx, cam in enumerate(cams):
+            axis = self.axes[idx]
+            im = axis.imshow(cam.frame)
+            im.set_clim(0, 255)
+            im.set_data(cam.frame)
+            self.frames.append(im)
+            self.crop.add_crop(cam.base_config.crop)
+            self.crop.update_crop(idx, axis, cam.frame_dims)
+        self.update_names([cam0.name, cam1.name])
         self._redraw()
 
     def update_names(self, cam_name_list: list[str]) -> None:
@@ -126,9 +148,6 @@ class CamerasWidget(QFrame):
         # canvas widget fills its background again.
         self.canvas.update()
         self._redraw()
-
-    def set_crop(self, enabled: bool):
-        self._crop_enabled = enabled
 
     def onClick(self, event: mpl.backend_bases.Event) -> None:
         pass
