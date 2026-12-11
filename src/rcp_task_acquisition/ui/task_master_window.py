@@ -10,6 +10,7 @@ from rcp_task_acquisition.ui.task_trial_widget import (
 from rcp_task_acquisition.ui.ui_task_master_window import Ui_task_master_window
 from rcp_task_acquisition.ui.ui_task_trial_widget import Ui_task_trial_widget
 from rcp_task_acquisition.utils import config, constants
+from rcp_task_acquisition.utils.camera_settings import CamSettings
 from rcp_task_acquisition.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -26,6 +27,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         #
         ui.start_task_button.toggled.connect(self._start_stop_task)
         ui.hardware_test_button.toggled.connect(self._start_stop_hardware_test)
+        ui.toggle_cams_button.clicked.connect(self._toggle_cams)
         #
         ui.task_panel.close()
         ui.right_panel_layout.replaceWidget(ui.task_panel, self._task_widget)
@@ -52,6 +54,9 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         evt.task_exited += self._on_task_exited
         evt.hardware_test_started += self._on_hardware_test_started
         evt.hardware_test_stopped += self._on_hardware_test_stopped
+        #
+        cams_evt = core.cams_frontend.events
+        cams_evt.selected_cams_updated += self._on_selected_cams_updated
 
     def _start_stop_task(self):
         if self.ui.start_task_button.isChecked():
@@ -64,6 +69,13 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
             self._core.start_hardware_test()
         else:
             self._core.stop_hardware_test()
+
+    def _toggle_cams(self):
+        self._core.cams_frontend.update_cameras_viewed()
+
+    @call_on_gui
+    def _on_selected_cams_updated(self, cams: list[CamSettings]):
+        self.ui.cameras_widget.update_cams(cams[0], cams[1])
 
     def _set_task_panel(self, task_code: str | None) -> None:
         prev_code = self._task_code
@@ -96,6 +108,14 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui = self.ui
         ui.labjack_widget.update_graph(hard)
         ui.labjack_widget.ui.labjack_panel.update_cam_names(30 * 2, cams.keys_as_str())
+        core = self._core
+        cams_front = core.cams_frontend
+        selected_cams = cams_front.selected_cams
+        ui.cameras_widget.update_cams(*selected_cams)
+        for idx, cam in enumerate(selected_cams):
+            axis = ui.cameras_widget.axes[idx]
+            cams_front.cam_crop.update_crop(cam.idx, axis, cam.frame_dims)
+        ui.cameras_widget.reset_sizing()
 
     @call_on_gui
     def _on_task_launched(self, task_code: str) -> None:

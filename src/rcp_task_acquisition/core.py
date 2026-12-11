@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Protocol, TypeVar
 
 from rcp_task_acquisition.algo import put_to_algo
+from rcp_task_acquisition.cameras_frontend import CamerasFrontend
 from rcp_task_acquisition.labjack_frontend import LabJackFrontend
 from rcp_task_acquisition.models.CameraProcess import multiCam_DLC_Cam
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
@@ -62,6 +63,21 @@ class CoreState(str, enum.Enum):
     TASK_TRIAL_RUNNING = "task_trial_running"
 
 
+
+class ExceptionCatcher:
+    def __enter__(self):
+        pass
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_val is not None:
+            logger.exception("Exception ignored: %s", exc_val)
+            return True
+        return None
+
+
+err_catcher = ExceptionCatcher()
+
+
 class RcpCore:
     def __init__(self, rcp_context: RcpRunContext):
         self.events = RcpCoreEvents()
@@ -73,8 +89,8 @@ class RcpCore:
             None: no_participant,
         }
         self.hardware_test_running: bool = False
-        self._active_cameras: list[multiCam_DLC_Cam] = []
         self._available_serials: list[str] = []
+        self.main_framerate = 0
         #
         self.button_pressed = mp.Value(ctypes.c_bool, False)
         self.press_count = mp.Value(ctypes.c_int, 0)
@@ -91,6 +107,7 @@ class RcpCore:
             press_count=self.press_count,
             grasp_ready=self.grasp_ready,
         )
+        self._cams_front = CamerasFrontend(rcp_context=rcp_context)
         self._serial_dev = SerialDevice()
 
     @property
@@ -104,6 +121,10 @@ class RcpCore:
     @property
     def labjack(self) -> LabJackFrontend:
         return self._labjack
+
+    @property
+    def cams_frontend(self) -> CamerasFrontend:
+        return self._cams_front
 
     def set_available_serials(self, serials: list[str]):
         self._available_serials = serials
@@ -194,14 +215,16 @@ class RcpCore:
         logger.info("launching task: %s with patient %s", selected, patient)
         self._state = CoreState.TASK_LAUNCHED
         ctx = self._ctx
-        task_hard_cfg = config.HardwareDictConfig()
         task_cfg = ctx.tasks_config.get(selected, None)
         user_cfg = ctx.user_config
+        cams_cfg: config.CamerasDictConfig
+        task_hard_cfg: config.HardwareDictConfig
         if task_cfg is None:
             cams_cfg = user_cfg.cameras
             task_hard_cfg = ctx.user_config.hardware
         else:
-            cams_cfg = config.CamerasDictConfig()
+            cams_cfg = config.CamerasDictConfig()  # type: ignore
+            task_hard_cfg = config.HardwareDictConfig()  # type: ignore
             for hard_name in task_cfg.settings:
                 if hard_name in user_cfg.hardware:
                     task_hard_cfg[hard_name] = user_cfg.hardware[hard_name]
@@ -213,8 +236,12 @@ class RcpCore:
             cams_cfg.keys_as_str(),
             task_hard_cfg.keys_as_str(),
         )
-        self._labjack.update_hardware(cams_cfg, task_hard_cfg)
-        self._labjack.update_streams(task_hard_cfg.keys_as_str())
+        with err_catcher:
+            self._labjack.update_hardware(cams_cfg, task_hard_cfg)
+            self._labjack.update_streams(task_hard_cfg.keys_as_str())
+        with err_catcher:
+            self._cams_front.setup(cams_cfg, user_cfg.cam_config.is_unconnected, self.main_framerate)
+            self._cams_front.initialize()
         self.events.task_launched(selected)
         self.events.task_configured(cams_cfg, task_hard_cfg)
 
@@ -227,19 +254,26 @@ class RcpCore:
         logger.info("started task: %s", selected)
         self.events.task_started(selected)
 
+    @put_to_algo
     def start_trial(self) -> None:
         self.ensure_state(CoreState.TASK_RUNNING)
         self.ensure_hardware_running(False)
+        with err_catcher:
+            self._cams_front.startAq()
         self._state = CoreState.TASK_TRIAL_RUNNING
         logger.info("started trial")
         self.events.trial_started()
 
+    @put_to_algo
     def stop_trial(self) -> None:
         self.ensure_state(CoreState.TASK_TRIAL_RUNNING)
+        self._cams_front.stopAq()
+        self._labjack.stop_labjack()
         self._state = CoreState.TASK_RUNNING
         logger.info("stopped trial")
         self.events.trial_stopped()
 
+    @put_to_algo
     def stop_task(self) -> None:
         if self._state == CoreState.TASK_TRIAL_RUNNING:
             self.stop_trial()
@@ -247,7 +281,9 @@ class RcpCore:
         logger.info("stopped task")
         self.events.task_stopped()
 
+    @put_to_algo
     def exit_task(self) -> None:
+        logger.info("exiting task")
         if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
             self.stop_task()
         self.stop_hardware_test()
@@ -262,9 +298,12 @@ class RcpCore:
 
     @put_to_algo
     def _start_hard_test(self):
+        if self.hardware_test_running:
+            return
         logger.info("starting hardware test")
         self.hardware_test_running = True
         self._labjack.start_labjack()
+        self._cams_front.startAq()
         self.events.hardware_test_started()
 
     @put_to_algo
@@ -274,4 +313,5 @@ class RcpCore:
         logger.info("stopping hardware test")
         self.hardware_test_running = False
         self._labjack.stop_labjack()
+        self._cams_front.stopAq()
         self.events.hardware_test_stopped()
