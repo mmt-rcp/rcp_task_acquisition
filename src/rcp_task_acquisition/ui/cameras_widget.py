@@ -33,8 +33,8 @@ class CamerasWidget(QFrame):
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.layout_.addWidget(self.canvas, 1)
-
         self._crop_enabled = False
+        self._create_plots()
 
     # ------------------------------------------------------------------
     # Qt events (replace EVT_PAINT / EVT_SIZE bindings)
@@ -58,7 +58,7 @@ class CamerasWidget(QFrame):
         except AttributeError as err:
             logger.debug("redraw: skipping %s", err)
 
-    def updateImage(self) -> None:
+    def _create_plots(self) -> None:
         """
         Switching to a toggle method so there will always be only 2 cameras at a time
         """
