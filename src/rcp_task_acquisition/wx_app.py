@@ -154,7 +154,6 @@ class App(wx.App):
         return 0
 
 
-
 def exec_app(rcp_context: RcpRunContext) -> int:
     app = App(rcp_context=rcp_context)
     logger = get_logger("rcp")
@@ -164,6 +163,7 @@ def exec_app(rcp_context: RcpRunContext) -> int:
 
 def run_app():
     from rcp_task_acquisition.run_app import prepare_run_app
+
     return prepare_run_app(target_run_app=exec_app)
 
 

@@ -5,4 +5,5 @@ if __name__ == "__main__":
     multiprocessing.set_start_method("spawn", force=True)
 
     from rcp_task_acquisition import wx_app
+
     wx_app.run_app()
