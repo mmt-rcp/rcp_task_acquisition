@@ -111,6 +111,9 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         axes.xaxis.set_visible(False)
         self._create_plot()
 
+    def draw(self) -> None:
+        self.figure.canvas.draw()
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         height = max(self.height(), 1)
@@ -203,7 +206,7 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         self._apply_legend()
         self.figure.canvas.draw()
 
-    def update_cam_names(self, arr_size: int, cam_names: list[str]) -> None:
+    def _reset_legends_plots(self):
         for plot in self.lines:
             plot.set_visible(False)
 
@@ -216,6 +219,10 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         if test_focus_plot is not None:
             test_focus_plot.remove()
         self.test_lines = []
+
+    def update_cam_names(self, arr_size: int, cam_names: list[str]) -> None:
+        self._reset_legends_plots()
+
         for cam in range(len(cam_names)):
             x_coords = np.linspace(0, self.x_size, num=arr_size)
             y_coords = list(np.full(arr_size, np.nan))

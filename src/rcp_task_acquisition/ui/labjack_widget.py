@@ -132,6 +132,7 @@ class LabJackWidget(QtWidgets.QWidget):
                 *cfg.voltage_range,
             )
             arr_step += arr_length
+        self.ui.labjack_panel.draw()
         return
         if not self.hardware_test.value:
             for index, lj_input in enumerate(self.hardware_indices):
