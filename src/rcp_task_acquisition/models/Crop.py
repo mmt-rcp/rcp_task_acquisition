@@ -1,6 +1,6 @@
-import matplotlib.axes
 import numpy as np
-import wx
+
+import matplotlib.axes
 from matplotlib import patches
 from matplotlib.backend_bases import LocationEvent, Event
 
@@ -19,6 +19,8 @@ class Crop:
         self.frmDims: FrameDimsTupleT = (0, 0, 0, 0)
 
     def set_key_crop(self, axes, keyCode) -> None:
+        import wx
+
         if self.cropAxes is None:
             return
         if keyCode == wx.WXK_LEFT:
@@ -46,7 +48,9 @@ class Crop:
         else:
             logger.warning("set_key_crop: unhandled keycode: %s", keyCode)
             return
+        self.update_axes_crop(axes, x, y, w, h)
 
+    def update_axes_crop(self, axes, x, y, w, h) -> None:
         ndx = axes.index(self.cropAxes)
         self.croproi[ndx][0] += x
         self.croproi[ndx][1] += w

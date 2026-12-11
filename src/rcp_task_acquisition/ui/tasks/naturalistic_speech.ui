@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>naturalistic_speech_widget</class>
+ <widget class="QWidget" name="naturalistic_speech_widget">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>470</width>
+    <height>308</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Form</string>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout" stretch="1,0,1,0,1">
+   <item>
+    <widget class="QLabel" name="label2">
+     <property name="text">
+      <string>Choose which photo to show:</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="trial_num_label">
+     <property name="text">
+      <string>Trial #</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="image_label">
+     <property name="text">
+      <string/>
+     </property>
+     <property name="alignment">
+      <set>Qt::AlignmentFlag::AlignCenter</set>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QComboBox" name="images_combo"/>
+   </item>
+   <item>
+    <widget class="QLabel" name="timer_label">
+     <property name="text">
+      <string/>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
