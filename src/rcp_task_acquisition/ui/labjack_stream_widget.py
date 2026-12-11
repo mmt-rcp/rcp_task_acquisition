@@ -120,6 +120,23 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         self.axes.set_position((0.06, bottom_frac, 0.88, max(1.0 - bottom_frac - top_margin, 0.1)))
         self.canvas.draw_idle()
 
+    def _apply_legend(self):
+        self.axes.legend(
+            self.legend_lines,
+            self.legend_labels,
+            loc="upper left",
+            bbox_to_anchor=(0.0, 1.0),
+            bbox_transform=self.figure.transFigure,
+            borderaxespad=0,
+            borderpad=0.3,  # Tightens inner padding inside the box
+            fancybox=False,  # Sharp 90-degree corners instead of rounded corners
+            framealpha=1.0,  # Solid background fill matching wxPython
+            fontsize=8,
+            labelcolor=(0.1, 0.1, 0.1),
+            edgecolor=(0.9, 0.9, 0.9),
+            facecolor=(0.9, 0.9, 0.9),
+        )
+
     def _create_plot(self) -> None:
         axes = self.axes
         arr_size = self.x_size
@@ -137,22 +154,7 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         # edgecolor=(0.9,0.9,0.9), facecolor=(0.1, 0.1, 0.1))
         for constant in self.constants:
             constant.set_visible(False)
-        self.axes.legend(
-            self.legend_lines,
-            self.legend_labels,
-            loc="upper left",
-            bbox_to_anchor=(0.0, 1.0),
-            bbox_transform=self.figure.transFigure,
-            borderaxespad=0,
-            borderpad=0.3,  # Tightens inner padding inside the box
-            fancybox=False,  # Sharp 90-degree corners instead of rounded corners
-            framealpha=1.0,  # Solid background fill matching wxPython
-            fontsize=8,
-            labelcolor=(0.1, 0.1, 0.1),
-            edgecolor=(0.9, 0.9, 0.9),
-            facecolor=(0.9, 0.9, 0.9),
-        )
-
+        self._apply_legend()
         self.canvas.draw_idle()
 
     def _plot_constants(self, arr_size: int) -> None:
@@ -193,30 +195,12 @@ class LabJackStreamWidget(QtWidgets.QWidget):
             self.constants.append(plot)
 
     def update_label(self, index: int, new_label: str) -> None:
-        # if new_label == -1:
-        #     self.legend_labels[index + len(self.constants)] = ""
-        # else:
         lbl_idx = index + len(self.constants)
         if lbl_idx >= len(self.legend_labels):
             return
         self.legend_labels[index + len(self.constants)] = new_label
-        # self.lines[index].set_label(new_label)
 
-        self.axes.legend(
-            self.legend_lines,
-            self.legend_labels,
-            loc="upper left",
-            bbox_to_anchor=(0.0, 1.0),
-            bbox_transform=self.figure.transFigure,
-            borderaxespad=0,
-            borderpad=0.3,  # Tightens inner padding inside the box
-            fancybox=False,  # Sharp 90-degree corners instead of rounded corners
-            framealpha=1.0,  # Solid background fill matching wxPython
-            fontsize=8,
-            labelcolor=(0.1, 0.1, 0.1),
-            edgecolor=(0.9, 0.9, 0.9),
-            facecolor=(0.9, 0.9, 0.9),
-        )
+        self._apply_legend()
         self.figure.canvas.draw()
 
     def update_cam_names(self, arr_size: int, cam_names: list[str]) -> None:
