@@ -1,3 +1,5 @@
+import platform
+
 import serial
 
 from rcp_task_acquisition.utils.constants import BAUDRATE, WRITE_TIMEOUT
@@ -29,16 +31,20 @@ class SerialDevice:
         if port is not None:
             ser_dev = self._ser_connect(port)
         else:
-            for i in range(2, 10):
-                port = f"COM{i}"
+            r_ports = (2, 10) if platform.system() == "Windows" else (0, 10)
+            for i in range(*r_ports):
+                if platform.system() == "Windows":
+                    port = f"COM{i}"
+                else:
+                    port = f"/dev/ttyACM{i}"
                 logger.verbose("Opening serial port %s", port)
                 ser_dev = self._ser_connect(port)
                 if ser_dev is not None:
-                    self.serSuccess = True
                     break
         if ser_dev is None:
             logger.error("Serial connection failed")
         else:
+            self.serSuccess = True
             self.ser = ser_dev
 
     def write(self, msg: str | bytes):
