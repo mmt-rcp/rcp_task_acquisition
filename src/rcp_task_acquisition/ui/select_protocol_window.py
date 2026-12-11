@@ -20,7 +20,7 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         self._update_hardware_window = HardwareWindow(self, core=core)
         add_patient_window = self._add_patient_window = AddParticipantWindow(core=self._core)
         self.register_core(core)
-        ui.select_protocol_button.clicked.connect(core.launch_task)
+        ui.select_protocol_button.clicked.connect(self._launch_task)
         ui.protocol_combo.currentIndexChanged.connect(
             lambda: core.select_task(self._selected_task_code)
         )
@@ -114,6 +114,15 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
     @call_on_gui
     def _on_task_exited(self):
         self.show()
+
+    def _launch_task(self) -> None:
+        self.setEnabled(False)
+
+        @call_on_gui
+        def cb(error):
+            self.setEnabled(True)
+
+        self._core.launch_task(callback=cb)
 
     def _del_patient(self) -> None:
         patient = self._selected_patient
