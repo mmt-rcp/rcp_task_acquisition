@@ -203,10 +203,19 @@ class LabJackDataStream(ProcessWithCommands):
         p_next_reconnect = time.perf_counter()
         first = True
 
+        log_delay = 5
+        p_next_log = time.perf_counter() + log_delay
+        cnt_packet = 0
+
         while not self._exit_requested:
+            p_now = time.perf_counter()
+            if p_now > p_next_log:
+                logger.debug("packet read=%s %.1f/s", cnt_packet, cnt_packet / log_delay)
+                p_next_log = p_now + log_delay
+                cnt_packet = 0
+
             if self.handle is None:
                 first = True
-                p_now = time.perf_counter()
                 if p_now < p_next_reconnect:
                     time.sleep(0.01)
                     continue
@@ -229,6 +238,8 @@ class LabJackDataStream(ProcessWithCommands):
                     time.perf_counter() + 2.5
                 )  # eventually necessary to allow flush of previous
                 continue
+
+            cnt_packet += 1
 
             self.stream_started.set()
             if first:
