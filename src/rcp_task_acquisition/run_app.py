@@ -3,6 +3,7 @@ import os
 import shlex
 
 import sys
+from typing import Callable
 
 from rcp_task_acquisition import cmdline
 from rcp_task_acquisition.utils.run_context import RcpRunContext
@@ -10,7 +11,7 @@ from rcp_task_acquisition.utils.task_acquisistion_version import __version__ as 
 from rcp_task_acquisition.utils import constants, logging, config, trial
 
 
-def prepare_run_app(*, target_run_app):
+def prepare_run_app(*, target_run_app: Callable[[RcpRunContext], int | None]) -> int | None:
 
     args = cmdline.parse_args()
 
@@ -41,7 +42,6 @@ def prepare_run_app(*, target_run_app):
         task_cfg = tasks_cfg_data[0]
     except Exception as err:
         # save_err = err
-        user_cfg_data = tasks_cfg_data = None
         logger.error("Could not load config from %s: %s", cfg_dir, err)
         logger.notice("Using temporary config..")
         user_cfg = config.RcpUserConfig(
@@ -71,7 +71,7 @@ def prepare_run_app(*, target_run_app):
         tasks_config=task_cfg,
     )
 
-    rc = -1
+    rc: int | None = -1
     try:
         # if user_cfg_data is None:
         #     # logger.error("Exiting given config load failed.")
