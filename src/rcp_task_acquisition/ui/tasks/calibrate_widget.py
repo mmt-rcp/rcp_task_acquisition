@@ -4,18 +4,20 @@ from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.ui.task_trial_widget import TaskTrialWidget
 from rcp_task_acquisition.ui.tasks.ui_void import Ui_VoidWidget
 
+from rcp_task_acquisition.new_tasks import calibrate
+
 
 class CalibrateWidget(TaskTrialWidget[Ui_VoidWidget]):
     ui_class = Ui_VoidWidget
 
 
 class CalibrateFaceWidget(CalibrateWidget):
-    task_config = TaskTrialClassConfig("calibrate_face", "Calibrate Face", "calibrate_face")
+    task_config = calibrate.calibrate_face_task_config
 
 
 class CalibrateTopWidget(CalibrateWidget):
-    task_config = TaskTrialClassConfig("calibrate_top", "Calibrate Top", "calibrate_top")
+    task_config = calibrate.calibrate_top_task_config
 
 
 class CalibrateTripodWidget(CalibrateWidget):
-    task_config = TaskTrialClassConfig("calibrate_tripod", "Calibrate Tripod", "calibrate_tripod")
+    task_config = calibrate.calibrate_tripod_task_config
