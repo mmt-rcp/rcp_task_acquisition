@@ -8,6 +8,9 @@ from rcp_task_acquisition.ui.helpers import call_on_gui, center_window, signals_
 from rcp_task_acquisition.ui.task_master_window import TaskMasterWindow
 from rcp_task_acquisition.ui.ui_select_protocol_window import Ui_select_protocol_window
 from rcp_task_acquisition.utils.camera_utils import CamProcessListCameras
+from rcp_task_acquisition.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class SelectProtocolWindow(QtWidgets.QMainWindow):
