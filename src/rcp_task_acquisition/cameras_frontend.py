@@ -54,7 +54,7 @@ class CamerasFrontend:
         self._ser_dev = ser_dev
         self.camaq = Value(ctypes.c_byte, 0)
         self.frmaq = Value(ctypes.c_int, 0)
-        self.reset_variables()
+        self._reset_variables()
         self.dtype = "uint8"
         self.trial = 0
         self.session = 0
@@ -109,13 +109,14 @@ class CamerasFrontend:
         self.framerate = requested_framerate
 
     def initialize(self):
-        self._initThreads()
+        self._prepare_cams()
+        self._start_camera_processes()
         self._post_initialize()
 
     def _post_initialize(self):
         self.updateSettings()
         self.get_exposure()
-        self.updateSettings()  # reapplied ??
+        # self.updateSettings()  # reapplied ??
         self.camaq.value = 1
         self.startAq()
         time.sleep(0.5)
@@ -139,13 +140,20 @@ class CamerasFrontend:
             cam.apply_new_dims(new_dims)
         # self._apply_cam_data()
 
-    def _initThreads(self) -> None:
-        logger.verbose("initThreads started")
-        self._prepare_cams()
-        self._post_init_threads()
+    def _reset_variables(self) -> None:
+        self.secondary_cams = []
+        self.primary_cams = []
+        self.cam_pointer = 0
+        self.im = []
+        self.x1 = 0
+        self.y1 = 0
+        self.camaq.value = 0
+        self.frmaq.value = 0
+        self.crop = True
+        self.hardware_test = True
 
     def _prepare_cams(self) -> None:
-        self.reset_variables()
+        self._reset_variables()
         self.cam_dict.clear()
         self._cam_by_idx.clear()
 
@@ -201,7 +209,7 @@ class CamerasFrontend:
             else:
                 self.secondary_cams.append(new_cam.serial)
 
-    def _post_init_threads(self) -> None:
+    def _start_camera_processes(self) -> None:
         self.multi_cameras.clear()
         all_cams_serial = [c.serial for c in self._cam_by_idx]
         logger.notice("Starting initialisation of cameras")
@@ -391,9 +399,6 @@ class CamerasFrontend:
         time.sleep(2)
 
     def startAq(self) -> None:
-        msg = f"S{self.session}x{self.trial}x"
-        self.serial.write(msg)
-
         if self.camaq.value < 2:
             self.camaq.value = 1
 
@@ -558,15 +563,3 @@ class CamerasFrontend:
         cams = self._cam_by_idx[ptr : ptr + 2]
         logger.info("toggled cams to %s", [cam.name for cam in cams])
         self.events.selected_cams_updated(cams)
-
-    def reset_variables(self) -> None:
-        self.secondary_cams = []
-        self.primary_cams = []
-        self.cam_pointer = 0
-        self.im = []
-        self.x1 = 0
-        self.y1 = 0
-        self.camaq.value = 0
-        self.frmaq.value = 0
-        self.crop = True
-        self.hardware_test = True

@@ -1,7 +1,9 @@
 import ctypes
+import datetime
 import enum
 import multiprocessing as mp
 from collections.abc import Callable
+from pathlib import Path
 from typing import Protocol
 
 from rcp_task_acquisition.algo import put_to_algo
@@ -9,7 +11,10 @@ from rcp_task_acquisition.cameras_frontend import CamerasFrontend
 from rcp_task_acquisition.labjack_frontend import LabJackFrontend
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
+
+import rcp_task_acquisition.new_tasks
 from rcp_task_acquisition.task_context import RcpTaskContext
+from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils import config, constants
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.observable_object import EventHandler, ObservableObject
@@ -99,6 +104,8 @@ class RcpCore:
         )
         self._cams_front = CamerasFrontend(rcp_context=rcp_context, ser_dev=self._serial_dev)
         self._task_run_ctx = RcpTaskContext()
+        self._session = 0
+        self._trial = 0
 
     @property
     def context(self) -> RcpRunContext:
@@ -199,6 +206,7 @@ class RcpCore:
         try:
             self._launch_task()
         except BaseException as err:
+            logger.exception("error launching task: %s", err)
             callback(err)
         else:
             callback(None)
@@ -211,6 +219,9 @@ class RcpCore:
         patient = self._selected_patient
         if patient is None:
             patient = no_participant
+        task_class_config = TaskTrialClassConfig.get_task_trial_config(task_code)
+        if task_class_config is None:
+            raise RuntimeError(f"Missing TaskTrialClassConfig for {task_code}")
         logger.info("launching task: %s with patient %s", task_code, patient)
         ctx = self._ctx
         task_cfg = ctx.tasks_config.get(task_code, None)
@@ -248,6 +259,7 @@ class RcpCore:
             cameras=cams_cfg,
             hardware=task_hard_cfg,
         )
+        self._prepare_session(task_code, patient, task_class_config)
         self.events.task_launched(task_code)
         self.events.task_configured(cams_cfg, task_hard_cfg)
 
@@ -261,12 +273,53 @@ class RcpCore:
         logger.info("started task: %s", selected)
         self.events.task_started(selected)
 
+    def _prepare_session(
+        self, task: str, patient: Participant | None, task_cls_config: TaskTrialClassConfig
+    ) -> None:
+        logger.verbose("prepare_file called: task=%s part=%s", task, patient)
+        ctx = self._ctx
+        user_cfg = ctx.user_config
+        unit_ref = user_cfg.unitRef
+        date_string = datetime.datetime.now(tz=datetime.timezone.utc).strftime("%Y%m%d")
+        self.date_string = date_string
+
+        if task_cls_config.is_calibration():
+            calibrate_path = Path(user_cfg.RawDataDir).parent
+            base_dir = self.base_dir = Path(calibrate_path, "CalibrationData", date_string)
+            prev_expt_list = [p for p in base_dir.glob("*")]
+            file_count = len(prev_expt_list) + 1
+            self.session = file_count
+            self.sess_string = "%s_%03d" % (task, file_count)
+            self.sess_dir = Path(self.base_dir, self.sess_string)
+            if not self.sess_dir.exists():
+                self.sess_dir.mkdir(parents=True, exist_ok=True)
+            self.date_string = datetime.datetime.utcnow().strftime("%Y%m%d")
+            self.path_base = f"{self.date_string}_{user_cfg.unitRef}_{self.sess_string}"
+            meta_name = f"{self.path_base}_metadata.yaml"
+            self.metapath = Path(self.sess_dir, meta_name)
+        else:
+            base_dir = self.base_dir = Path(ctx.user_config.RawDataDir, patient.id, date_string)
+            prev_expt_list = (
+                [v for v in base_dir.glob("*") if v.is_dir()] if base_dir.exists() else []
+            )
+            file_count = len(prev_expt_list) + 1
+            self.session = file_count
+            self.sess_string = f"{task_cls_config.path_part}{file_count:03d}"
+            self.sess_dir = Path(base_dir, self.sess_string)
+            self.path_base = f"{patient.id}_{date_string}_{self.sess_string}_{unit_ref}"
+            meta_name = f"{self.path_base}_metadata.yaml"
+            self.metapath = Path(self.sess_dir, meta_name)
+        logger.notice("prepared new metapath: %s", self.metapath)
+
     @put_to_algo
     def start_trial(self) -> None:
         self.ensure_state(CoreState.TASK_RUNNING)
         self.ensure_hardware_running(False)
         with err_catcher:
             self._cams_front.startAq()
+            msg = f"S{self._session}x{self._trial}x"
+            self._serial_dev.write(msg)
+
         self._state = CoreState.TASK_TRIAL_RUNNING
         logger.info("started trial")
         self.events.trial_started()
