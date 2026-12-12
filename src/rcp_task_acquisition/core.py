@@ -274,7 +274,7 @@ class RcpCore:
         self.events.task_started(selected)
 
     def _prepare_session(
-        self, task: str, patient: Participant | None, task_cls_config: TaskTrialClassConfig
+        self, task: str, patient: Participant, task_cls_config: TaskTrialClassConfig
     ) -> None:
         logger.verbose("prepare_file called: task=%s part=%s", task, patient)
         ctx = self._ctx
