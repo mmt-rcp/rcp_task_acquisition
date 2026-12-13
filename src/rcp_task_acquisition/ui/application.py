@@ -2,10 +2,12 @@ import multiprocessing
 import signal
 import sys
 
+import matplotlib
 
 if __name__ == "__main__":
     # set the most early the multiprocess start method to spawn:
     multiprocessing.set_start_method("spawn", force=True)
+    matplotlib.use("QtAgg")
 
 
 from PySide6 import QtWidgets

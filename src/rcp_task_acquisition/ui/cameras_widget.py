@@ -11,6 +11,7 @@ from matplotlib.figure import Figure
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
+from rcp_task_acquisition.cameras_frontend import CamerasFrontend
 from rcp_task_acquisition.models.Crop import Crop
 from rcp_task_acquisition.utils.camera_settings import CamSettings
 from rcp_task_acquisition.utils.logger import get_logger
@@ -41,7 +42,7 @@ class CamerasWidget(QFrame):
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.layout_.addWidget(self.canvas, 1)
-
+        self.setContentsMargins(0, 0, 0, 0)
         """
         Switching to a toggle method so there will always be only 2 cameras at a time
         """
@@ -65,18 +66,18 @@ class CamerasWidget(QFrame):
             axis.yaxis.set_visible(False)
             self.texts.append(
                 axis.text(
-                    5,
-                    5,
+                    0.01,  # 5,
+                    0.98,  # 5,
                     str(idx),
                     fontsize=8,
                     color=(0.9, 0.9, 0.9),
                     verticalalignment="top",
+                    transform=axis.transAxes,
                     bbox=props,
                 )
             )
-            img = axis.imshow(np.ndarray((0, 0), dtype=np.uint8))
-            self.frames.append(img)
-        self._redraw()
+        self.update()
+        # self._redraw()
 
     # ------------------------------------------------------------------
     # Qt events (replace EVT_PAINT / EVT_SIZE bindings)
@@ -100,26 +101,38 @@ class CamerasWidget(QFrame):
         except AttributeError as err:
             logger.debug("redraw: skipping %s", err)
 
-    def update_cams(self, cam0: CamSettings, cam1: CamSettings) -> None:
+    def set_cameras(self, cams: list[CamSettings]) -> None:
         for prev in self.frames:
             prev.remove()
         self.frames.clear()
-        cams = cam0, cam1
         self.crop = Crop()
-        for idx, cam in enumerate(cams):
-            axis = self.axes[idx]
-            im = axis.imshow(cam.frame)
-            im.set_clim(0, 255)
-            im.set_data(cam.frame)
-            self.frames.append(im)
+        for cam in cams:
             self.crop.add_crop(cam.base_config.crop)
-            self.crop.update_crop(idx, axis, cam.frame_dims)
-        self.update_names([cam0.name, cam1.name])
         self._redraw()
 
+    def update_selected_cams(self, cams: list[CamSettings]) -> None:
+        for frame in self.frames:
+            frame.remove()
+        frames = []
+        for rec in self.crop.croprec:
+            rec.remove()
+        self.crop.croprec.clear()
+        for idx, (cam, axis) in enumerate(zip(cams, self.axes)):
+            black_frame = np.zeros(shape=[cam.frame_dims[1], cam.frame_dims[3], 3])
+            im = axis.imshow(black_frame, aspect="auto")
+            im.set_clim(0, 255)
+            im.set_data(cam.frame)
+            frames.append(im)
+            self.crop.update_crop(idx, axis, cam.frame_dims)
+            logger.debug("%s: configured view with shape %s", cam.name, cam.frame.shape)
+        self.frames = frames
+        self.update_names([cam.name for cam in cams])
+        self.canvas.update()
+        self.draw()
+        self.update()
+
     def update_names(self, cam_name_list: list[str]) -> None:
-        for index, axis in enumerate(self.axes):
-            cam_name = cam_name_list[index] if index < len(cam_name_list) else f"cam{index}"
+        for index, (cam_name, axis) in enumerate(zip(cam_name_list, self.axes)):
             self.texts[index].remove()
             props = {
                 "boxstyle": "square",
@@ -128,12 +141,13 @@ class CamerasWidget(QFrame):
                 "alpha": 0.75,
             }
             self.texts[index] = axis.text(
-                5,
-                5,
+                0.01,  # 5,
+                0.98,  # 5,
                 cam_name,
                 fontsize=8,
                 color=(0.9, 0.9, 0.9),
                 verticalalignment="top",
+                transform=axis.transAxes,
                 bbox=props,
             )
         self._redraw()

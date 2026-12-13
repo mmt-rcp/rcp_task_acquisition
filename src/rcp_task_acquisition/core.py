@@ -104,8 +104,12 @@ class RcpCore:
         )
         self._cams_front = CamerasFrontend(rcp_context=rcp_context, ser_dev=self._serial_dev)
         self._task_run_ctx = RcpTaskContext()
-        self._session = 0
-        self._trial = 0
+        self.session_count = 0
+        self.trial_count = 0
+        self.date_string = ""
+        self.sess_dir = Path()
+        self.path_base = Path()
+        self.metapath = Path()
 
     @property
     def context(self) -> RcpRunContext:
@@ -246,6 +250,11 @@ class RcpCore:
             task_hard_cfg.keys_as_str(),
         )
         self._state = CoreState.TASK_LAUNCHED
+        self._task_run_ctx = RcpTaskContext(
+            task_code=task_code,
+            cameras=cams_cfg,
+            hardware=task_hard_cfg,
+        )
         with err_catcher:
             self._labjack.update_hardware(cams_cfg, task_hard_cfg)
             self._labjack.update_streams(task_hard_cfg.keys_as_str())
@@ -254,15 +263,13 @@ class RcpCore:
                 cams_cfg, user_cfg.cam_config.is_unconnected, self.main_framerate
             )
             self._cams_front.initialize()
-        self._task_run_ctx = RcpTaskContext(
-            task_code=task_code,
-            cameras=cams_cfg,
-            hardware=task_hard_cfg,
-        )
-        self._prepare_session(task_code, patient, task_class_config)
+        #
+        self._prepare_session(patient, task_class_config)
+        #
         self.events.task_launched(task_code)
         self.events.task_configured(cams_cfg, task_hard_cfg)
 
+    @put_to_algo
     def start_task(self) -> None:
         selected = self._selected_task_code
         if selected is None:
@@ -271,12 +278,11 @@ class RcpCore:
         self.ensure_state(CoreState.TASK_LAUNCHED)
         self._state = CoreState.TASK_RUNNING
         logger.info("started task: %s", selected)
+        self.trial_count = 0
         self.events.task_started(selected)
 
-    def _prepare_session(
-        self, task: str, patient: Participant, task_cls_config: TaskTrialClassConfig
-    ) -> None:
-        logger.verbose("prepare_file called: task=%s part=%s", task, patient)
+    def _prepare_session(self, patient: Participant, task_cls_config: TaskTrialClassConfig) -> None:
+        logger.verbose("prepare_file called: task=%s patient=%s", task_cls_config.code, patient)
         ctx = self._ctx
         user_cfg = ctx.user_config
         unit_ref = user_cfg.unitRef
@@ -288,13 +294,13 @@ class RcpCore:
             base_dir = self.base_dir = Path(calibrate_path, "CalibrationData", date_string)
             prev_expt_list = [p for p in base_dir.glob("*")]
             file_count = len(prev_expt_list) + 1
-            self.session = file_count
-            self.sess_string = "%s_%03d" % (task, file_count)
-            self.sess_dir = Path(self.base_dir, self.sess_string)
+            self.session_count = file_count
+            sess_string = "%s_%03d" % (task_cls_config.code, file_count)
+            self.sess_dir = Path(self.base_dir, sess_string)
             if not self.sess_dir.exists():
                 self.sess_dir.mkdir(parents=True, exist_ok=True)
             self.date_string = datetime.datetime.utcnow().strftime("%Y%m%d")
-            self.path_base = f"{self.date_string}_{user_cfg.unitRef}_{self.sess_string}"
+            self.path_base = f"{self.date_string}_{user_cfg.unitRef}_{sess_string}"
             meta_name = f"{self.path_base}_metadata.yaml"
             self.metapath = Path(self.sess_dir, meta_name)
         else:
@@ -303,7 +309,7 @@ class RcpCore:
                 [v for v in base_dir.glob("*") if v.is_dir()] if base_dir.exists() else []
             )
             file_count = len(prev_expt_list) + 1
-            self.session = file_count
+            self.session_count = file_count
             self.sess_string = f"{task_cls_config.path_part}{file_count:03d}"
             self.sess_dir = Path(base_dir, self.sess_string)
             self.path_base = f"{patient.id}_{date_string}_{self.sess_string}_{unit_ref}"
@@ -313,11 +319,12 @@ class RcpCore:
 
     @put_to_algo
     def start_trial(self) -> None:
+        self.trial_count += 1
         self.ensure_state(CoreState.TASK_RUNNING)
         self.ensure_hardware_running(False)
         with err_catcher:
             self._cams_front.startAq()
-            msg = f"S{self._session}x{self._trial}x"
+            msg = f"S{self.session_count}x{self.trial_count}x"
             self._serial_dev.write(msg)
 
         self._state = CoreState.TASK_TRIAL_RUNNING
@@ -364,6 +371,7 @@ class RcpCore:
             return
         logger.info("starting hardware test")
         self.hardware_test_running = True
+        self._serial_dev.init_serial()
         self._labjack.start_labjack()
         self._cams_front.startAq()
         self.events.hardware_test_started()
@@ -373,6 +381,7 @@ class RcpCore:
         if not self.hardware_test_running:
             return
         logger.info("stopping hardware test")
+        self._serial_dev.close()
         self.hardware_test_running = False
         self._labjack.stop_labjack()
         self._cams_front.stopAq()
