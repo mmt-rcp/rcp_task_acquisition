@@ -37,7 +37,13 @@ class CamerasFrameUpdated(Protocol):
         """Emitted whenever new frame read"""
 
 
+class CamerasConfigured(Protocol):
+    def __call__(self, cams: list[CamSettings]) -> None:
+        """Emitted when all requested cameras are configured"""
+
+
 class CamerasEvents(ObservableObject):
+    cameras_configured: CamerasConfigured
     selected_cams_updated: SelectedCamsUpdated
     frames_updated: CamerasFrameUpdated
 
@@ -86,12 +92,12 @@ class CamerasFrontend:
         return self._ser_dev
 
     @property
-    def selected_cams(self) -> tuple[CamSettings, CamSettings]:
+    def selected_cams(self) -> list[CamSettings]:
         ptr = self.cam_pointer
-        return self._cam_by_idx[ptr], self._cam_by_idx[ptr + 1]
+        return [self._cam_by_idx[ptr], self._cam_by_idx[ptr + 1]]
 
     @property
-    def camera_settings(self) -> list[CamSettings]:
+    def run_contexts(self) -> list[CamSettings]:
         return self._cam_by_idx
 
     def get_camera_by_index(self, idx: int) -> CamSettings:
@@ -110,8 +116,10 @@ class CamerasFrontend:
 
     def initialize(self):
         self._prepare_cams()
+        self.events.cameras_configured(self.run_contexts)
         self._start_camera_processes()
         self._post_initialize()
+        self.events.selected_cams_updated(self.selected_cams)
 
     def _post_initialize(self):
         self.updateSettings()

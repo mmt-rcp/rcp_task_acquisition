@@ -1,4 +1,6 @@
-from PySide6 import QtWidgets
+import numpy as np
+
+from PySide6 import QtWidgets, QtCore
 
 from rcp_task_acquisition.core import RcpCore, CoreState
 from rcp_task_acquisition.ui.helpers import center_window, call_on_gui, signals_blocked
@@ -34,6 +36,10 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui.task_panel = self._task_widget
         #
         ui.labjack_widget.register_core(core)
+        #
+        timer = self._timer_cams_update = QtCore.QTimer(self)
+        timer.timeout.connect(self._cams_update)
+        timer.setInterval(100)
 
     @property
     def task_ui(self) -> Ui_task_trial_widget:
@@ -56,6 +62,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         evt.hardware_test_stopped += self._on_hardware_test_stopped
         #
         cams_evt = core.cams_frontend.events
+        cams_evt.cameras_configured += self._on_cams_configured
         cams_evt.selected_cams_updated += self._on_selected_cams_updated
 
     def _start_stop_task(self):
@@ -74,8 +81,12 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         self._core.cams_frontend.update_cameras_viewed()
 
     @call_on_gui
-    def _on_selected_cams_updated(self, cams: list[CamSettings]):
-        self.ui.cameras_widget.update_cams(cams[0], cams[1])
+    def _on_cams_configured(self, cams: list[CamSettings]) -> None:
+        self.ui.cameras_widget.set_cameras(cams)
+
+    @call_on_gui
+    def _on_selected_cams_updated(self, cams: list[CamSettings]) -> None:
+        self.ui.cameras_widget.update_selected_cams(cams)
 
     def _set_task_panel(self, task_code: str | None) -> None:
         prev_code = self._task_code
@@ -108,10 +119,6 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui = self.ui
         ui.labjack_widget.update_graph(hard)
         ui.labjack_widget.ui.labjack_panel.update_cam_names(30 * 2, cams.keys_as_str())
-        core = self._core
-        cams_front = core.cams_frontend
-        selected_cams = cams_front.selected_cams
-        ui.cameras_widget.update_cams(*selected_cams)
 
     @call_on_gui
     def _on_task_launched(self, task_code: str) -> None:
@@ -136,9 +143,11 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         self.task_ui.begin_stop_trial_button.setText("Stop Trial")
         self.ui.hardware_test_button.setEnabled(False)
         self._task_widget.on_trial_started()
+        self._timer_cams_update.start()
 
     @call_on_gui
     def _on_trial_stopped(self):
+        self._timer_cams_update.stop()
         self.setEnabled(True)
         self.task_ui.begin_stop_trial_button.setText("Begin Trial")
         self.ui.hardware_test_button.setEnabled(True)
@@ -160,10 +169,12 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
 
     @call_on_gui
     def _on_hardware_test_started(self):
+        self._timer_cams_update.start()
         self.task_ui.begin_stop_trial_button.setEnabled(False)
 
     @call_on_gui
     def _on_hardware_test_stopped(self):
+        self._timer_cams_update.stop()
         self.task_ui.begin_stop_trial_button.setEnabled(True)
 
     def _begin_stop_trial(self):
@@ -173,6 +184,28 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
             self._core.start_trial()
         else:
             self._core.stop_trial()
+
+    def _cams_update(self) -> None:
+        # logger.debug("_cams_update: %s", event)
+        cams = self._core.cams_frontend
+        if cams.camaq.value == 2:
+            return
+        new_frames = False
+        selected_cams = cams.selected_cams
+        for cam in cams.cam_dict.values():
+            if cam not in selected_cams:
+                continue
+            if cam.frmGrab.value == 1:  # or True:
+                cam.frameBuff[:] = np.frombuffer(cam.array4feed.get_obj(), np.uint8, cam.size)
+                # cam.frameBuff[:] = np.random.randint(0, 256, size=cam.size, dtype=self.dtype)
+                cam.frmGrab.value = 0  # directly, so to get another one ASAP.
+                cam.apply_new_dims(cam.frame_size)
+                new_frames = True
+        if new_frames:
+            cams_widget = self.ui.cameras_widget
+            for cam, frame in zip(selected_cams, cams_widget.frames):
+                frame.set_data(cam.frame)
+            cams_widget.draw()
 
     def closeEvent(self, event):
         if self.isVisible():
