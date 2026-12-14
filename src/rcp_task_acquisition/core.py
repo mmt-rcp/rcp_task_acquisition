@@ -108,7 +108,7 @@ class RcpCore:
         self.trial_count = 0
         self.date_string = ""
         self.sess_dir = Path()
-        self.path_base = Path()
+        self.path_base = ""
         self.metapath = Path()
 
     @property

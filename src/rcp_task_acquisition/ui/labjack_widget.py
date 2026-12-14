@@ -110,7 +110,7 @@ class LabJackWidget(QtWidgets.QWidget):
             ui.labjack_panel.update_label(choice_idx, options[choice_idx])
             choice_idx += 1
 
-    def _on_timer_refresh(self):
+    def _on_timer_refresh(self) -> None:
         arr_step = 0
         # if self.handshake.value == 1:
         labjack_arr = self.core.labjack.labjack_arr
