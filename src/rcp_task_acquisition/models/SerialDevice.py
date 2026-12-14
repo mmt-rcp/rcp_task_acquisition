@@ -25,6 +25,9 @@ class SerialDevice:
         return ser_dev
 
     def init_serial(self) -> None:
+        prev = self.ser
+        if prev is not None:
+            self.close()
         ser_dev = None
         self.serSuccess = False
         port = self._port
