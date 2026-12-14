@@ -1,5 +1,6 @@
 import ctypes
 import multiprocessing as mp
+from pathlib import Path
 from typing import Protocol, Any, Callable
 
 import numpy as np
@@ -90,22 +91,59 @@ class LabJackFrontend:
         #
         self._labjack_process: LabJackDataStream | None = None  # type: ignore
 
+    def _ensure_proc(self) -> LabJackDataStream:
+        proc = self._labjack_process
+        if proc is None:
+            raise RuntimeError("labjack process not running")
+        return proc
+
+    @property
+    def array_view(self) -> np.ndarray:
+        labjack_arr = self.labjack_arr.get_obj()
+        return np.frombuffer(labjack_arr, np.float64, len(labjack_arr))
+
+    def is_active(self) -> bool:
+        proc = self._labjack_process
+        return proc is not None and proc.is_alive()
+
+    def set_array_value(self, value: float) -> None:
+        new_arr = np.empty(constants.PLOT_LENGTH * (3 + len(self.hardware_indices)))
+        new_arr.fill(value)
+        flat = new_arr.flatten()
+        self.array_view[:] = flat
+        # labjack_arr = self.labjack_arr.get_obj()
+        # np.frombuffer(labjack_arr, dtype=ctypes.c_double).reshape(  # type: ignore
+        #     len(flat)
+        # )[:] = flat
+
     def update_hardware(self, cams: config.CamerasDictConfig, hard: config.HardwareDictConfig):
         self._cams_cfg = cams
         self._hard_cfg = hard
         self.hardware = hard.keys_as_str()
         self.labjack_list = [hard_cfg.labjack_input for hard_cfg in hard.values()]
         self.voltage_ranges = tuple(hard_cfg.voltage_range for hard_cfg in hard.values())
+        self.constants.clear()
+        self.constant_index.clear()
         #
         for ind in self.hardware_indices:
             ind.value = -1
         #
         #
+        lj_pins = []
         for index, constant in enumerate(constants.PLOT_CONSTANTS):
             hardware_index = self.hardware.index(constant)
             # self.constants.append(self.labjack_list[hardware_index])
+            cfg = hard[constant]
+            lj_pins.append(cfg.labjack_input)
             self.constants.append(constant)
             self.constant_index.append(hardware_index)
+        logger.debug(
+            "constants=%s / %s ; index=%s ; hardware=%s",
+            lj_pins,
+            self.constants,
+            self.constant_index,
+            self.hardware,
+        )
         #
         self.digital_list = []
         self.analog_list = []
@@ -172,6 +210,7 @@ class LabJackFrontend:
             return True
         if proc is not None:
             self._close_labjack()
+        self.set_array_value(np.nan)
         self.scan_rate.value = 0
         self.labjack_is_finished.value = False
         proc = self._labjack_process = LabJackDataStream(
@@ -195,22 +234,13 @@ class LabJackFrontend:
         self.events.proc_started()
         return True
 
+    def put_csv(self, path: Path):
+        proc = self._ensure_proc()
+        proc.add_csv(path)
+
     def stop_labjack(self) -> float:
         self._close_labjack()
-        # for index, lj_input in enumerate(self.hardware_indices):
-        #     self.graph_panel.update_yaxis([np.nan] * self.array_length, index, lj_input.value)
-        # for index, constant_inputs in enumerate(self.constants):
-        #     self.graph_panel.update_constants(
-        #         [np.nan] * self.array_length, index, self.constant_index[index]
-        #     )
-        new_arr = np.empty(80000 * (len(self.hardware_indices) + 3))
-        new_arr.fill(np.nan)
-        flat = new_arr.flatten()
-        labjack_arr = self.labjack_arr.get_obj()
-        np.frombuffer(labjack_arr, dtype=ctypes.c_double).reshape(  # type: ignore
-            # eventual todo: cannot get type hint right yet with shared array and np.frombuffer(...)
-            len(flat)
-        )[:] = flat
+        # self.set_array_value(np.nan)  # keep values in array
         scan_rate = self.scan_rate.value
         logger.info("labjack stopped ; scan_rate=%s", scan_rate)
         self.events.proc_stopped()
@@ -221,7 +251,6 @@ class LabJackFrontend:
         if proc is not None:
             self.__close_labjack(proc)
 
-    @put_to_algo
     def __close_labjack(self, proc: LabJackDataStream) -> None:
         self._labjack_process = None
         proc.request_stop()
