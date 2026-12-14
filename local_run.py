@@ -1,3 +1,4 @@
+import sys
 import multiprocessing
 
 if __name__ == "__main__":
@@ -5,4 +6,4 @@ if __name__ == "__main__":
     multiprocessing.set_start_method("spawn", force=True)
     from rcp_task_acquisition.wx_app import run_app
 
-    run_app()
+    sys.exit(run_app())

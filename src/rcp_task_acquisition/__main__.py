@@ -1,4 +1,6 @@
+import sys
 import multiprocessing
+
 
 if __name__ == "__main__":
     # set the most early the multiprocess start method to spawn:
@@ -6,4 +8,4 @@ if __name__ == "__main__":
 
     from rcp_task_acquisition import wx_app
 
-    wx_app.run_app()
+    sys.exit(wx_app.run_app())
