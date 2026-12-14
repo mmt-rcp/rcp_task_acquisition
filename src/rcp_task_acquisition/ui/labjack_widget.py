@@ -3,6 +3,7 @@ import numpy as np
 from PySide6 import QtWidgets, QtCore
 
 from .helpers import call_on_gui, signals_blocked
+from .labjack_stream_widget import LabJackStreamWidget
 from .ui_labjack_widget import Ui_Form
 from ..core import RcpCore
 from ..utils import config, constants
@@ -16,7 +17,7 @@ class LabJackWidget(QtWidgets.QWidget):
         super().__init__(parent)
         self._core: RcpCore | None = None
         self._current_hard = config.HardwareDictConfig()
-        self._hardname_by_idx: dict[int, str] = {}
+        self._hard_name_by_idx: dict[int, str] = {}
         self.default_index: list[int] = []
         self.hardware: list[str] = []
         ui = self.ui = Ui_Form()
@@ -30,22 +31,27 @@ class LabJackWidget(QtWidgets.QWidget):
             combo.currentIndexChanged.connect(self._on_lj_combo_change)
         timer = self._timer = QtCore.QTimer(self)
         timer.timeout.connect(self._on_timer_refresh)
-        timer.setInterval(30)
+        timer.setInterval(200)
 
     def register_core(self, core: RcpCore):
-        prev, self._core = self._core, core
+        prev = self._core
         if prev is not None:
-            prev.labjack.events.streams_updated -= self._on_streams_updated
-        lj_evts = core.labjack.events
-        lj_evts.streams_updated += self._on_streams_updated
-        lj_evts.proc_started += self._on_lj_started
-        lj_evts.proc_stopped += self._on_lj_stopped
+            events = prev.labjack.events
+            events.streams_updated -= self._on_streams_updated
+            events.proc_started -= self._on_lj_started
+            events.proc_stopped -= self._on_lj_stopped
+        self._core = core
+        events = core.labjack.events
+        events.streams_updated += self._on_streams_updated
+        events.proc_started += self._on_lj_started
+        events.proc_stopped += self._on_lj_stopped
 
     @call_on_gui
     def _on_streams_updated(self, streams: list[str]):
         ui = self.ui
         for idx, stream in enumerate(streams):
             ui.labjack_panel.update_label(idx, stream)
+        ui.labjack_panel.hardware = streams
 
     @call_on_gui
     def _on_lj_started(self):
@@ -69,7 +75,7 @@ class LabJackWidget(QtWidgets.QWidget):
         ui = self.ui
         choices = self._labjack_combos
         self._current_hard = hard
-        self._hardname_by_idx = {idx: name for idx, name in enumerate(hard)}
+        self._hard_name_by_idx = {idx: name for idx, name in enumerate(hard)}
         self.default_index = []
         options: list[str] = hard.keys_as_str()
         options.insert(0, "")
@@ -123,16 +129,29 @@ class LabJackWidget(QtWidgets.QWidget):
         core = self.core
         ljm = core.labjack
         arr_length = ljm.array_length
+        lj_panel: LabJackStreamWidget = self.ui.labjack_panel
         for index, idc in enumerate(ljm.hardware_indices):
-            name = self._hardname_by_idx[index]
+            name = self._hard_name_by_idx[index]
             cfg = self._current_hard[name]
-            self.ui.labjack_panel.update_yaxis(
+            lj_panel.update_yaxis(
                 y_plot_points[arr_step : arr_step + arr_length],
                 index,
                 *cfg.voltage_range,
             )
             arr_step += arr_length
+
+        for index, name in enumerate(ljm.constants):
+            cfg = self._current_hard[name]
+            lj_panel.update_constants(
+                y_plot_points[arr_step : arr_step + arr_length],
+                index,
+                *cfg.voltage_range,
+            )
+            lj_panel.set_visible_const(index)
+            arr_step += arr_length
+
         self.ui.labjack_panel.draw()
+
         return
         if not self.hardware_test.value:
             for index, lj_input in enumerate(self.hardware_indices):
