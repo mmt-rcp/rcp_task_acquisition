@@ -7,6 +7,9 @@ from matplotlib.lines import Line2D
 
 from rcp_task_acquisition.utils import config, constants
 from rcp_task_acquisition.utils.constants import COLORS, PLOT_CONSTANTS, LINE_STYLES, PLOT_LENGTH
+from rcp_task_acquisition.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 white_color = (0.09, 0.09, 0.09)
 
@@ -26,6 +29,10 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         self.test_legend_labels: list[str] = []
         self.hardware: list[str] = []
         self.hardware_indices: list[int] = [-1] * 3
+        #
+        self.white_space = 5
+        self.button_width = 150
+        self.constants_step = 2
         #
         layout = QtWidgets.QHBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
@@ -251,12 +258,23 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         if index == -1:
             return
         assert 0 <= index < len(self.lines)
+        # logger.debug("update_yaxis: %s %s: %s", index, self.hardware[index], y_points)
         plot = self.lines[index]
-        # min_old = float(self.voltage[lj_value][0])
-        # max_old = float(self.voltage[lj_value][1])
         min_new = -1
         max_new = 7
-        y_points = np.array(y_points)
+        # y_points = np.array(y_points)
         y_points = (((y_points - min_old) * (max_new - min_new)) / (max_old - min_old)) + min_new
         plot.set_ydata(y_points)
         plot.set_visible(True)
+
+    def update_constants(self, y_points, index: int, min_old, max_old) -> None:
+        # calculating a new scale for the constants so that they will show up
+        # on the top half of the graph, and then plotting them
+        max_new = 15 - (index * self.constants_step)
+        min_new = 15 - (index * self.constants_step + self.constants_step)
+        # y_points = np.array(y_points)
+        y_points = (((y_points - min_old) * (max_new - min_new)) / (max_old - min_old)) + min_new
+        self.constants[index].set_ydata(y_points)
+
+    def set_visible_const(self, index: int, is_visible: bool = True) -> None:
+        self.constants[index].set_visible(is_visible)

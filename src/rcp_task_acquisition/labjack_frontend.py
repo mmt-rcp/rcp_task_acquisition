@@ -103,7 +103,8 @@ class LabJackFrontend:
         #
         for index, constant in enumerate(constants.PLOT_CONSTANTS):
             hardware_index = self.hardware.index(constant)
-            self.constants.append(self.labjack_list[hardware_index])
+            # self.constants.append(self.labjack_list[hardware_index])
+            self.constants.append(constant)
             self.constant_index.append(hardware_index)
         #
         self.digital_list = []

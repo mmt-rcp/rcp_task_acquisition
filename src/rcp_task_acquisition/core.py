@@ -356,6 +356,7 @@ class RcpCore:
         if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
             self.stop_task()
         self.stop_hardware_test()
+        self._labjack.stop_labjack()  # nb: after stop_hardware_test() on purpose.
         self._state = CoreState.IDLE
         logger.info("exited task")
         self.events.task_exited()

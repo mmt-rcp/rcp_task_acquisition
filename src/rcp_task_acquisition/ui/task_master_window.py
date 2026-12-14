@@ -4,6 +4,7 @@ from PySide6 import QtWidgets, QtCore
 
 from rcp_task_acquisition.core import RcpCore, CoreState
 from rcp_task_acquisition.ui.helpers import center_window, call_on_gui, signals_blocked
+from rcp_task_acquisition.ui.labjack_widget import LabJackWidget
 from rcp_task_acquisition.ui.task_trial_widget import (
     TaskTrialWidget,
     get_task_widget_class,
@@ -35,7 +36,8 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui.right_panel_layout.replaceWidget(ui.task_panel, self._task_widget)
         ui.task_panel = self._task_widget
         #
-        ui.labjack_widget.register_core(core)
+        lj_widget: LabJackWidget = ui.labjack_widget
+        lj_widget.register_core(core)
         #
         timer = self._timer_cams_update = QtCore.QTimer(self)
         timer.timeout.connect(self._cams_update)
