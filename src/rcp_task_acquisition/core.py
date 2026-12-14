@@ -2,9 +2,12 @@ import ctypes
 import datetime
 import enum
 import multiprocessing as mp
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
+
+import math
 
 from rcp_task_acquisition.algo import put_to_algo
 from rcp_task_acquisition.cameras_frontend import CamerasFrontend
@@ -96,6 +99,7 @@ class RcpCore:
         self.grasp_count = mp.Value(ctypes.c_int, 0)
         #
         self._serial_dev = SerialDevice()
+        self._lj_msg = None
         self._labjack = LabJackFrontend(
             constants.PLOT_LENGTH,  # todo: pass length from config
             button_pressed=self.button_pressed,
@@ -233,6 +237,7 @@ class RcpCore:
         cams_cfg: config.CamerasDictConfig
         task_hard_cfg: config.HardwareDictConfig
         if task_cfg is None:
+            logger.warning("no task cfg for %r", task_code)
             cams_cfg = user_cfg.cameras
             task_hard_cfg = ctx.user_config.hardware
         else:
@@ -243,12 +248,18 @@ class RcpCore:
                     task_hard_cfg[hard_name] = user_cfg.hardware[hard_name]
                 elif hard_name in user_cfg.cameras:
                     cams_cfg[hard_name] = user_cfg.cameras[hard_name]
+                else:
+                    logger.warning("unhandled hardware: %r", hard_name)
+
+            assert task_hard_cfg.keys_as_str() == task_cfg.settings[: len(task_hard_cfg)]
+
         logger.info(
             "prepared task %s with cams %s and hardware %s",
             task_code,
             cams_cfg.keys_as_str(),
             task_hard_cfg.keys_as_str(),
         )
+        self._serial_dev.init_serial()
         self._state = CoreState.TASK_LAUNCHED
         self._task_run_ctx = RcpTaskContext(
             task_code=task_code,
@@ -274,8 +285,9 @@ class RcpCore:
         selected = self._selected_task_code
         if selected is None:
             raise ValueError("selected task not set")
-        self._serial_dev.init_serial()
         self.ensure_state(CoreState.TASK_LAUNCHED)
+        self._serial_dev.init_serial()
+        self._start_labjack()
         self._state = CoreState.TASK_RUNNING
         logger.info("started task: %s", selected)
         self.trial_count = 0
@@ -319,14 +331,13 @@ class RcpCore:
 
     @put_to_algo
     def start_trial(self) -> None:
-        self.trial_count += 1
         self.ensure_state(CoreState.TASK_RUNNING)
         self.ensure_hardware_running(False)
+        self.trial_count += 1
         with err_catcher:
             self._cams_front.startAq()
             msg = f"S{self.session_count}x{self.trial_count}x"
             self._serial_dev.write(msg)
-
         self._state = CoreState.TASK_TRIAL_RUNNING
         logger.info("started trial")
         self.events.trial_started()
@@ -346,6 +357,7 @@ class RcpCore:
             self.stop_trial()
         if not self.hardware_test_running:
             self._serial_dev.close()
+            self._labjack.stop_labjack()
         self._state = CoreState.TASK_LAUNCHED
         logger.info("stopped task")
         self.events.task_stopped()
@@ -355,11 +367,31 @@ class RcpCore:
         logger.info("exiting task")
         if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
             self.stop_task()
-        self.stop_hardware_test()
+        if self.hardware_test_running:
+            self.stop_hardware_test()
         self._labjack.stop_labjack()  # nb: after stop_hardware_test() on purpose.
         self._state = CoreState.IDLE
         logger.info("exited task")
         self.events.task_exited()
+
+    def _start_labjack(self):
+        self._labjack.start_labjack()
+        lj_path = self.sess_dir.joinpath(self.path_base + "_labjack.txt")
+        self._labjack.put_csv(lj_path)
+        msg = f"P{self.path_base}x"
+        self._lj_msg = msg
+
+    def update_labjack_stream(self):
+        ser_dev = self._serial_dev
+        msg = self._lj_msg
+        if msg is None or math.isnan(self._labjack.array_view[-1]):
+            return
+        if not isinstance(msg, float):
+            ser_dev.write(msg)
+            self._lj_msg = time.perf_counter() + 2
+        elif time.perf_counter() >= self._lj_msg:
+            ser_dev.write("A")
+            self._lj_msg = None
 
     def start_hardware_test(self) -> None:
         if self._state == CoreState.TASK_TRIAL_RUNNING:
@@ -373,7 +405,7 @@ class RcpCore:
         logger.info("starting hardware test")
         self.hardware_test_running = True
         self._serial_dev.init_serial()
-        self._labjack.start_labjack()
+        self._start_labjack()
         self._cams_front.startAq()
         self.events.hardware_test_started()
 
@@ -382,8 +414,8 @@ class RcpCore:
         if not self.hardware_test_running:
             return
         logger.info("stopping hardware test")
-        self._serial_dev.close()
         self.hardware_test_running = False
         self._labjack.stop_labjack()
         self._cams_front.stopAq()
+        # self._serial_dev.close()  keeping connected
         self.events.hardware_test_stopped()

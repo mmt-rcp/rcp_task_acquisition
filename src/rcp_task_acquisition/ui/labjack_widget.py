@@ -41,10 +41,21 @@ class LabJackWidget(QtWidgets.QWidget):
             events.proc_started -= self._on_lj_started
             events.proc_stopped -= self._on_lj_stopped
         self._core = core
+        events = core.events
+        events.hardware_test_started += self._on_hardware_test_started
+        events.task_started += self._on_task_started
         events = core.labjack.events
         events.streams_updated += self._on_streams_updated
         events.proc_started += self._on_lj_started
         events.proc_stopped += self._on_lj_stopped
+
+    @call_on_gui
+    def _on_hardware_test_started(self):
+        self._plot_values()
+
+    @call_on_gui
+    def _on_task_started(self):
+        self._plot_values()
 
     @call_on_gui
     def _on_streams_updated(self, streams: list[str]):
@@ -55,6 +66,7 @@ class LabJackWidget(QtWidgets.QWidget):
 
     @call_on_gui
     def _on_lj_started(self):
+        self._plot_values()
         self._timer.start()
 
     @call_on_gui
@@ -111,14 +123,16 @@ class LabJackWidget(QtWidgets.QWidget):
             choice_idx += 1
 
     def _on_timer_refresh(self) -> None:
+        self.core.update_labjack_stream()
+        self._plot_values()
+
+    def _plot_values(self):
         arr_step = 0
         # if self.handshake.value == 1:
-        labjack_arr = self.core.labjack.labjack_arr
-        y_plot_points = np.frombuffer(labjack_arr.get_obj(), np.float64, len(labjack_arr))  # type: ignore
+        y_plot_points = self.core.labjack.array_view
         # else:
         #     return
         # ser_dev = self._serial_dev
-        # if not np.isnan(y_plot_points[-1]) and ser_dev is not None:
         #     self.serial_state += 1
         #     if self.serial_state > 0:
         #         self._serial_dev = None
@@ -142,8 +156,10 @@ class LabJackWidget(QtWidgets.QWidget):
 
         for index, name in enumerate(ljm.constants):
             cfg = self._current_hard[name]
+            vals = y_plot_points[arr_step : arr_step + arr_length]
+            # logger.debug("constant %s: %s -> %s", index, name, vals)
             lj_panel.update_constants(
-                y_plot_points[arr_step : arr_step + arr_length],
+                vals,
                 index,
                 *cfg.voltage_range,
             )

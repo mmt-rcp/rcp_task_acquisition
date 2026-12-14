@@ -171,12 +171,19 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
 
     @call_on_gui
     def _on_hardware_test_started(self):
+        logger.debug("starting timer")
         self._timer_cams_update.start()
+        ui = self.ui
+        with signals_blocked(ui.hardware_test_button):
+            ui.hardware_test_button.setChecked(True)
         self.task_ui.begin_stop_trial_button.setEnabled(False)
 
     @call_on_gui
     def _on_hardware_test_stopped(self):
         self._timer_cams_update.stop()
+        ui = self.ui
+        with signals_blocked(ui.hardware_test_button):
+            ui.hardware_test_button.setChecked(False)
         self.task_ui.begin_stop_trial_button.setEnabled(True)
 
     def _begin_stop_trial(self):

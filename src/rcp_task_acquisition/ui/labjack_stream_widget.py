@@ -209,9 +209,8 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         if lbl_idx >= len(self.legend_labels):
             return
         self.legend_labels[index + len(self.constants)] = new_label
-
         self._apply_legend()
-        self.figure.canvas.draw()
+        self.draw()
 
     def _reset_legends_plots(self):
         for plot in self.lines:
@@ -274,6 +273,7 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         min_new = 15 - (index * self.constants_step + self.constants_step)
         # y_points = np.array(y_points)
         y_points = (((y_points - min_old) * (max_new - min_new)) / (max_old - min_old)) + min_new
+        # logger.debug("update_constants: idx=%s %s %s %s", index, min_new, max_new, y_points)
         self.constants[index].set_ydata(y_points)
 
     def set_visible_const(self, index: int, is_visible: bool = True) -> None:
