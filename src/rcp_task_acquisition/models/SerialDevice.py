@@ -4,8 +4,12 @@ import serial
 
 from rcp_task_acquisition.utils.constants import BAUDRATE, WRITE_TIMEOUT
 from rcp_task_acquisition.utils.logger import get_logger
+from rcp_task_acquisition.utils.with_handler import ExceptionCatcher
 
 logger = get_logger(__name__)
+
+
+err_catcher = ExceptionCatcher(logger=logger)
 
 
 class SerialDevice:
@@ -25,6 +29,9 @@ class SerialDevice:
         return ser_dev
 
     def init_serial(self) -> None:
+        prev = self.ser
+        if prev is not None:
+            self.close()
         ser_dev = None
         self.serSuccess = False
         port = self._port
@@ -59,7 +66,9 @@ class SerialDevice:
     def close(self) -> None:
         ser_dev = self.ser
         if ser_dev is not None:
-            ser_dev.close()
+            logger.info("closing connection to device %s", ser_dev.name)
+            with err_catcher:
+                ser_dev.close()
             self.ser = None
 
     def begin_streaming(self, session_nbr: int, trial_nbr: int) -> None:
