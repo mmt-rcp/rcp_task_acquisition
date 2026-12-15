@@ -376,10 +376,10 @@ class RcpCore:
 
     def _start_labjack(self):
         self._labjack.start_labjack()
-        lj_path = self.sess_dir.joinpath(self.path_base + "_labjack.txt")
-        self._labjack.put_csv(lj_path)
-        msg = f"P{self.path_base}x"
-        self._lj_msg = msg
+        # lj_path = self.sess_dir.joinpath(self.path_base + "_labjack.txt")
+        # self._labjack.put_csv(lj_path)
+        # msg = f"P{self.path_base}x"
+        # self._lj_msg = msg
 
     def update_labjack_stream(self):
         ser_dev = self._serial_dev
