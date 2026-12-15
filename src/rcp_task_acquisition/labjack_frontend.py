@@ -205,13 +205,13 @@ class LabJackFrontend:
         self.events.streams_updated(streams)
 
     def start_labjack(self) -> bool:
+        self.set_array_value(np.nan)
         proc = self._labjack_process
         if proc is not None and proc.is_alive():
             logger.info("labjack is currently running")
             return True
         if proc is not None:
             self._close_labjack()
-        self.set_array_value(np.nan)
         self.scan_rate.value = 0
         self.labjack_is_finished.value = False
         proc = self._labjack_process = LabJackDataStream(
