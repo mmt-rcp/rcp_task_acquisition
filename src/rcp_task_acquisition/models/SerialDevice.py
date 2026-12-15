@@ -53,6 +53,7 @@ class SerialDevice:
             logger.warning("Device not connected, skipped write of %r", msg)
             return
         data = msg.encode() if isinstance(msg, str) else msg
+        logger.debug("writing %s to device", data)
         ser_dev.write(data)
 
     def close(self) -> None:
