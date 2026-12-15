@@ -10,6 +10,8 @@ from typing import Protocol
 
 import math
 
+import numpy as np
+
 from rcp_task_acquisition.algo import put_to_algo
 from rcp_task_acquisition.cameras_frontend import CamerasFrontend
 from rcp_task_acquisition.labjack_frontend import LabJackFrontend
@@ -273,6 +275,7 @@ class RcpCore:
             cameras=cams_cfg,
             hardware=task_hard_cfg,
         )
+        self._labjack.set_array_value(np.nan)
         with err_catcher:
             self._labjack.update_hardware(cams_cfg, task_hard_cfg)
             self._labjack.update_streams(task_hard_cfg.keys_as_str())
