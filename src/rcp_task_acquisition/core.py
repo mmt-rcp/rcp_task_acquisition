@@ -31,7 +31,7 @@ logger = get_logger(__name__)
 
 
 def _import_for_side_effect():
-    importlib.import_module("rcp_task_acquisition.new_tasks")
+    importlib.import_module("rcp_task_acquisition.tasks_definitions")
 
 
 _import_for_side_effect()

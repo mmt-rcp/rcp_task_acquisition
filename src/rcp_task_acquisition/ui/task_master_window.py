@@ -112,6 +112,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui = self.ui
         ui.task_panel.close()
         task_widget = cls(self, core=self._core)
+        task_widget.ui.task_name_label.setText(cls.task_config.name)
         logger.debug("created %s", task_widget)
         ui.right_panel_layout.replaceWidget(ui.task_panel, task_widget)
         ui.task_panel = task_widget

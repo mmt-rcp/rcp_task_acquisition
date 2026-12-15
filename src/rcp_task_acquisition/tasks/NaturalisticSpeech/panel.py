@@ -3,13 +3,13 @@ import wx
 from rcp_task_acquisition.tasks.NaturalisticSpeech import constants
 from rcp_task_acquisition.panels.TrialPanel import TrialPanel
 from rcp_task_acquisition.utils.logger import get_logger
-from . import task_config
+from ...tasks_definitions import naturalistic_speech_task_config
 
 logger = get_logger(__name__)
 
 
 class NaturalisticSpeechPanel(TrialPanel):
-    task_trial_item_config = task_config
+    task_trial_item_config = naturalistic_speech_task_config
 
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
