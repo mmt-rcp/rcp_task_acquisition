@@ -61,3 +61,9 @@ class SerialDevice:
         if ser_dev is not None:
             ser_dev.close()
             self.ser = None
+
+    def begin_streaming(self, session_nbr: int, trial_nbr: int) -> None:
+        self.write(f"S{session_nbr}x{trial_nbr}x")
+
+    def end_streaming(self) -> None:
+        self.write("Xx")
