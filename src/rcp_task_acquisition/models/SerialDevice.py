@@ -67,3 +67,6 @@ class SerialDevice:
 
     def end_streaming(self) -> None:
         self.write("Xx")
+
+    def tense_pulse(self):
+        self.write("A")
