@@ -117,6 +117,7 @@ class LabJackFrontend:
         # )[:] = flat
 
     def update_hardware(self, cams: config.CamerasDictConfig, hard: config.HardwareDictConfig):
+        self.set_array_value(np.nan)
         self._cams_cfg = cams
         self._hard_cfg = hard
         self.hardware = hard.keys_as_str()
