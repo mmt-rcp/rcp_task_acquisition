@@ -64,8 +64,8 @@ class HardwareWindow(QtWidgets.QMainWindow):
         core = self._core
         ui.tab_cameras.populate(core)
         ui.tab_labjack.populate(core)
-        super().show()
         center_window(self)
+        super().show()
 
     def closeEvent(self, event):
         if self.isVisible():
