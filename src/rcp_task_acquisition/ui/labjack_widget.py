@@ -51,11 +51,11 @@ class LabJackWidget(QtWidgets.QWidget):
 
     @call_on_gui
     def _on_hardware_test_started(self):
-        self._plot_values()
+        self.plot_labjack_values()
 
     @call_on_gui
-    def _on_task_started(self):
-        self._plot_values()
+    def _on_task_started(self, task_code: str):
+        self.plot_labjack_values()
 
     @call_on_gui
     def _on_streams_updated(self, streams: list[str]):
@@ -66,7 +66,7 @@ class LabJackWidget(QtWidgets.QWidget):
 
     @call_on_gui
     def _on_lj_started(self):
-        self._plot_values()
+        self.plot_labjack_values()
         self._timer.start()
 
     @call_on_gui
@@ -124,9 +124,9 @@ class LabJackWidget(QtWidgets.QWidget):
 
     def _on_timer_refresh(self) -> None:
         self.core.update_labjack_stream()
-        self._plot_values()
+        self.plot_labjack_values()
 
-    def _plot_values(self):
+    def plot_labjack_values(self):
         arr_step = 0
         # if self.handshake.value == 1:
         y_plot_points = self.core.labjack.array_view
