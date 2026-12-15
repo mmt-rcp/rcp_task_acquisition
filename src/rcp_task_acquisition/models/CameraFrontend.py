@@ -455,8 +455,7 @@ class CamerasFrontend:
     def startAq(self) -> None:
         logger.verbose("startAq started")
         if self.serial.serSuccess:
-            msg = f"S{self.session}x{self.trial}x"
-            self.serial.write(msg)
+            self.serial.begin_streaming(self.session, self.trial)
 
         if self.camaq.value < 2:
             self.camaq.value = 1
@@ -470,8 +469,7 @@ class CamerasFrontend:
     def stopAq(self) -> None:
         logger.verbose("stopAq started")
         if self.serial.serSuccess:
-            msg = "Xx"
-            self.serial.write(msg)
+            self.serial.end_streaming()
         cameras_frames_drop: list[str] = []
         self.camaq.value = 0
         threshold = 1
