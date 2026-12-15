@@ -89,7 +89,7 @@ class RcpCore:
         self.events = RcpCoreEvents()
         self._ctx = rcp_context
         self._state = CoreState.IDLE
-        self._selected_task_code: str | None = None
+        self._selected_task_code: str = ""
         self._selected_patient: Participant | None = None
         self._patients: dict[ParticipantIdType | None, Participant] = {
             None: no_participant,
@@ -215,7 +215,7 @@ class RcpCore:
         return self._ctx.tasks_config.keys_as_str()
 
     @property
-    def task_code(self) -> str | None:
+    def task_code(self) -> str:
         return self._selected_task_code
 
     @put_to_algo
@@ -230,8 +230,6 @@ class RcpCore:
 
     def _launch_task(self) -> None:
         task_code = self._selected_task_code
-        if task_code is None:
-            raise ValueError("selected task not set")
         self.ensure_state(CoreState.IDLE)
         patient = self._selected_patient
         if patient is None:

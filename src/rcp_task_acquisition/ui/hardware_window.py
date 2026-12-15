@@ -3,7 +3,10 @@ from PySide6 import QtWidgets, QtCore
 from .helpers import center_window
 from .ui_hardware_window import Ui_MainWindow
 from ..core import RcpCore
-from ..utils import config
+from ..utils import config, constants
+from ..utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class HardwareWindow(QtWidgets.QMainWindow):
@@ -34,12 +37,29 @@ class HardwareWindow(QtWidgets.QMainWindow):
         except config.InvalidConfig as err:
             QtWidgets.QMessageBox.information(None, "Invalid config", str(err))
             return
-        if ui.update_all_hardware_radio.isChecked():
-            ...
-        else:
-            ...
+        core = self._core
+        ctx = core.context
+        if ui.update_current_protocol_radio.isChecked():
+            hard_names = []
+            for name in hard_cfg.keys_as_str():
+                hard_names.append(name)
+            for name, cam_cfg in cams_cfg.items():
+                if cam_cfg.in_use:
+                    hard_names.append(name)
+            ctx.tasks_config[core.task_code].settings = hard_names
+            config.save_rcp_tasks_config(
+                ctx.tasks_config, ctx.config_dir / constants.DEFAULT_TASKS_CONFIG_FILE_NAME
+            )
+
+        ctx.user_config.hardware = hard_cfg
+        ctx.user_config.cameras = cams_cfg
+        config.save_rcp_user_config(
+            ctx.user_config, ctx.config_dir / constants.DEFAULT_USER_CONFIG_FILE_NAME
+        )
+        QtWidgets.QMessageBox.information(None, "Notification", "Hardware settings saved!")
 
     def show(self):
+        logger.notice("showing update hardware window")
         ui = self.ui
         core = self._core
         ui.tab_cameras.populate(core)

@@ -114,7 +114,7 @@ class HardwareLabJackTab(QtWidgets.QWidget):
             row_cfg = row.to_config()
             if row_cfg is not None:
                 hard_cfg[row.name] = row_cfg
-        return hard_cfg
+        return hard_cfg  # type: ignore
 
     def populate(self, core: RcpCore):
         ctx = core.context
