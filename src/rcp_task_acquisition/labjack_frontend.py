@@ -240,17 +240,17 @@ class LabJackFrontend:
         proc.add_csv(path)
 
     def stop_labjack(self) -> float:
-        self._close_labjack()
-        # self.set_array_value(np.nan)  # keep values in array
-        scan_rate = self.scan_rate.value
-        logger.info("labjack stopped ; scan_rate=%s", scan_rate)
+        if self._labjack_process is not None:
+            self._close_labjack()
         self.events.proc_stopped()
-        return scan_rate
+        return self.scan_rate.value
 
     def _close_labjack(self) -> None:
         proc = self._labjack_process
         if proc is not None:
             self.__close_labjack(proc)
+            scan_rate = self.scan_rate.value
+            logger.info("labjack stopped ; scan_rate=%s", scan_rate)
 
     def __close_labjack(self, proc: LabJackDataStream) -> None:
         self._labjack_process = None

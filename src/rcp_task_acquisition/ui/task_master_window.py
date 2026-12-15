@@ -124,6 +124,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     def _on_task_configured(self, cams: config.CamerasDictConfig, hard: config.HardwareDictConfig):
         ui = self.ui
         ui.labjack_widget.update_graph(hard)
+        ui.labjack_widget.plot_labjack_values()
         ui.labjack_widget.ui.labjack_panel.update_cam_names(30 * 2, cams.keys_as_str())
 
     @call_on_gui
