@@ -4,7 +4,7 @@ from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.ui.task_trial_widget import TaskTrialWidget
 from rcp_task_acquisition.ui.tasks.ui_void import Ui_VoidWidget
 
-from rcp_task_acquisition.new_tasks import calibrate
+from rcp_task_acquisition.tasks_definitions import calibrate
 
 
 class CalibrateWidget(TaskTrialWidget[Ui_VoidWidget]):

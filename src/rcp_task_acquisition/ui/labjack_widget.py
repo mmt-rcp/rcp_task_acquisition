@@ -90,6 +90,7 @@ class LabJackWidget(QtWidgets.QWidget):
         self._hard_name_by_idx = {idx: name for idx, name in enumerate(hard)}
         self.default_index = []
         options: list[str] = hard.keys_as_str()
+        logger.verbose("updating graph to %s", options)
         options.insert(0, "")
         for default in constants.DEFAULTS:
             try:
@@ -115,10 +116,10 @@ class LabJackWidget(QtWidgets.QWidget):
             choice_idx += 1
 
         for choice in choices[choice_idx:]:
-            if choice_idx >= len(options):
-                break
+            # if choice_idx >= len(options):
+            #     break
             with signals_blocked(choice):
-                choice.setCurrentIndex(options[choice_idx])
+                choice.setCurrentIndex(choice_idx)  # options[choice_idx])
             ui.labjack_panel.update_label(choice_idx, options[choice_idx])
             choice_idx += 1
 

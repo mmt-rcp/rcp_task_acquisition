@@ -3,6 +3,7 @@ from typing import Generic, TypeVar, Generator
 from PySide6 import QtWidgets
 
 from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.tasks_definitions import calibrate, naturalistic_speech_task_config
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.ui.helpers import enabling_control_widgets
 from rcp_task_acquisition.ui.tasks.ui_void import Ui_VoidWidget
@@ -77,11 +78,27 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
 
 
 def get_task_widget_class(task_code) -> type[TaskTrialWidget]:
+
     match task_code:
-        case "naturalistic_speech":
+        case naturalistic_speech_task_config.code:
             from .tasks.naturalistic_speech_widget import NaturalisticSpeechWidget
 
             return NaturalisticSpeechWidget
+
+        case calibrate.calibrate_face_task_config.code:
+            from .tasks.calibrate_widget import CalibrateFaceWidget
+
+            return CalibrateFaceWidget
+
+        case calibrate.calibrate_top_task_config.code:
+            from .tasks.calibrate_widget import CalibrateTopWidget
+
+            return CalibrateTopWidget
+
+        case calibrate.calibrate_tripod_task_config.code:
+            from .tasks.calibrate_widget import CalibrateTripodWidget
+
+            return CalibrateTripodWidget
 
     logger.verbose("using TaskTrialWidget for %s", task_code)
 

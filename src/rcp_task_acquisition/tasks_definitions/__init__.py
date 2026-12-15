@@ -2,6 +2,7 @@
 # given that registers the tasks in/with TaskTrialClassConfig.
 
 from . import calibrate
+from ..tasks.definitions import TaskTrialClassConfig
 
 
 def _make_sub_imports():
@@ -11,3 +12,10 @@ def _make_sub_imports():
 
 
 _make_sub_imports()
+
+
+naturalistic_speech_task_config = TaskTrialClassConfig(
+    "naturalistic_speech",
+    "Naturalistic Speech",
+    "naturalisticspeech",
+)
