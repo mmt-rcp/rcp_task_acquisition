@@ -1,6 +1,7 @@
 import ctypes
 import datetime
 import enum
+import importlib
 import multiprocessing as mp
 import time
 from collections.abc import Callable
@@ -15,7 +16,6 @@ from rcp_task_acquisition.labjack_frontend import LabJackFrontend
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
 
-import rcp_task_acquisition.new_tasks
 from rcp_task_acquisition.task_context import RcpTaskContext
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils import config, constants
@@ -26,6 +26,13 @@ from rcp_task_acquisition.utils.typing import OkCallback, void_ok_callback
 from rcp_task_acquisition.utils.with_handler import ExceptionCatcher
 
 logger = get_logger(__name__)
+
+
+def _import_for_side_effect():
+    importlib.import_module("rcp_task_acquisition.new_tasks")
+
+
+_import_for_side_effect()
 
 
 class TaskHandlerT(Protocol):
@@ -106,7 +113,7 @@ class RcpCore:
             press_count=self.press_count,
             grasp_ready=self.grasp_ready,
         )
-        self._cams_front = CamerasFrontend(rcp_context=rcp_context, ser_dev=self._serial_dev)
+        self._cams_front = CamerasFrontend(rcp_context=rcp_context)
         self._task_run_ctx = RcpTaskContext()
         self.session_count = 0
         self.trial_count = 0
@@ -336,8 +343,7 @@ class RcpCore:
         self.trial_count += 1
         with err_catcher:
             self._cams_front.startAq()
-            msg = f"S{self.session_count}x{self.trial_count}x"
-            self._serial_dev.write(msg)
+            self._serial_dev.begin_streaming(self.session_count, self.trial_count)
         self._state = CoreState.TASK_TRIAL_RUNNING
         logger.info("started trial")
         self.events.trial_started()
@@ -345,6 +351,7 @@ class RcpCore:
     @put_to_algo
     def stop_trial(self) -> None:
         self.ensure_state(CoreState.TASK_TRIAL_RUNNING)
+        self._serial_dev.end_streaming()
         self._cams_front.stopAq()
         self._labjack.stop_labjack()
         self._state = CoreState.TASK_RUNNING
@@ -407,6 +414,7 @@ class RcpCore:
         self._serial_dev.init_serial()
         self._start_labjack()
         self._cams_front.startAq()
+        self._serial_dev.begin_streaming(0, 0)
         self.events.hardware_test_started()
 
     @put_to_algo
@@ -415,6 +423,7 @@ class RcpCore:
             return
         logger.info("stopping hardware test")
         self.hardware_test_running = False
+        self._serial_dev.end_streaming()
         self._labjack.stop_labjack()
         self._cams_front.stopAq()
         # self._serial_dev.close()  keeping connected

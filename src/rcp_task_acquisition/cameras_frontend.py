@@ -53,11 +53,9 @@ class CamerasFrontend:
         self,
         *,
         rcp_context: RcpRunContext,
-        ser_dev: SerialDevice,
     ):
         self.events = CamerasEvents()
         self._rcp_context = rcp_context
-        self._ser_dev = ser_dev
         self.camaq = Value(ctypes.c_byte, 0)
         self.frmaq = Value(ctypes.c_int, 0)
         self._reset_variables()
@@ -85,11 +83,6 @@ class CamerasFrontend:
         self._is_unconnected = True
         self.aqW: list[int] = []  # cameras width
         self.aqH: list[int] = []  # cameras height
-
-    @property
-    def serial(self) -> SerialDevice:
-        # to have same attribute than previous CameraFrontend
-        return self._ser_dev
 
     @property
     def selected_cams(self) -> list[CamSettings]:
@@ -418,8 +411,6 @@ class CamerasFrontend:
 
     def stopAq(self) -> None:
         logger.verbose("stopAq started")
-        msg = "Xx"
-        self.serial.write(msg)
         cameras_frames_drop: list[str] = []
         self.camaq.value = 0
         threshold = 1
