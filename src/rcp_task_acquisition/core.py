@@ -397,7 +397,7 @@ class RcpCore:
             ser_dev.write(msg)
             self._lj_msg = time.perf_counter() + 2
         elif time.perf_counter() >= self._lj_msg:
-            ser_dev.write("A")
+            ser_dev.tense_pulse()
             self._lj_msg = None
 
     def start_hardware_test(self) -> None:
@@ -428,3 +428,7 @@ class RcpCore:
         self._cams_front.stopAq()
         # self._serial_dev.close()  keeping connected
         self.events.hardware_test_stopped()
+
+    @put_to_algo
+    def tense_pulse(self) -> None:
+        self._serial_dev.tense_pulse()
