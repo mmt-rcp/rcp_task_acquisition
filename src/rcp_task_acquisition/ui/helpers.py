@@ -44,13 +44,13 @@ def signals_blocked(elem: QObject):
 
 
 class CallOnGui(QObject):
-    def __init__(self, method: Callable, *args, **kwargs):
-        """
-        Invokes a method on the main thread. Taking care of garbage collection "bugs".
-        """
-        super().__init__()
+    """
+    Invokes a method on the main thread. Taking care of garbage collection "bugs".
+    """
 
-        if threading.current_thread() is threading.main_thread():
+    def __init__(self, method, args, kwargs, *, force_signal: bool = False):
+        super().__init__()
+        if threading.current_thread() is threading.main_thread() and not force_signal:
             method(*args, **kwargs)
             return
 
@@ -79,12 +79,12 @@ class CallOnGui(QObject):
             self.setParent(None)
 
 
-def call_on_gui(func):
+def call_on_gui(func, force_signal: bool = False):
     """Allow to decorate/wrap a function to invoke it in main UI thread"""
 
     @functools.wraps(func)
     def wrapped(*args, **kwargs):
-        CallOnGui(func, *args, **kwargs)
+        CallOnGui(func, args, kwargs, force_signal=force_signal)
 
     return wrapped
 
@@ -119,5 +119,5 @@ class UnscrolleableQComboBox(QtWidgets.QComboBox):
             QtWidgets.QComboBox.wheelEvent(self, *args, **kwargs)
         else:
             parent = self.parent()
-            if parent is not None:
+            if parent is not None and hasattr(parent, "wheelEvent"):
                 parent.wheelEvent(*args, **kwargs)
