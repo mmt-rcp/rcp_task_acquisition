@@ -16,16 +16,27 @@ class AddParticipantWindow(QtWidgets.QMainWindow):
 
     def _add_patient(self) -> None:
         ui = self.ui
-        patient = Participant(
-            id=ui.id_line_edit.text().strip(),
-            last_name=ui.last_name_line_edit.text().strip(),
-            first_name=ui.first_name_line_edit.text().strip(),
-            diagnosis=ui.diagnosis_line_edit.text().strip(),
-        )
-        if not patient.id or not patient.last_name or not patient.first_name:
+        patient_id = ui.id_line_edit.text().strip()
+        last_name = ui.last_name_line_edit.text().strip()
+        first_name = ui.first_name_line_edit.text().strip()
+        age = ui.age_line_edit.text().strip()
+        diagnosis = ui.diagnosis_line_edit.text().strip()
+        err = None
+        if not patient_id or not last_name or not first_name:
+            err = "Patient Data empty"
+        elif not age.isnumeric():
+            err = "Age must be a positive integer"
+        if err is not None:
             QtWidgets.QMessageBox.warning(self, "Error", "Patient Data empty")
             return
         self.hide()
+        patient = Participant(
+            id=patient_id,
+            last_name=last_name,
+            first_name=first_name,
+            age=int(age),
+            diagnosis=diagnosis,
+        )
         self._core.add_patient(patient, select=True)
 
     def clear_content(self) -> Self:
@@ -46,5 +57,7 @@ class AddParticipantWindow(QtWidgets.QMainWindow):
             ui.id_line_edit.setEnabled(False)
             ui.first_name_line_edit.setText(patient.first_name)
             ui.last_name_line_edit.setText(patient.last_name)
+            s_age = str(patient.age)
+            ui.age_line_edit.setText(s_age)
             ui.diagnosis_line_edit.setText(patient.diagnosis)
         return self

@@ -27,9 +27,27 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         ui.protocol_combo.currentIndexChanged.connect(
             lambda: core.select_task(self._selected_task_code)
         )
-        ui.patient_combo.currentIndexChanged.connect(
-            lambda: core.select_patient(self._selected_patient)
-        )
+
+        def patient_changed():
+            patient_id = ui.patient_combo.currentData()
+            patient = core.patients.get(patient_id, None)
+            core.select_patient(None if Participant.is_no_patient(patient) else patient)
+
+        ui.patient_combo.currentIndexChanged.connect(patient_changed)
+
+        def patient_show_combo(orig=ui.patient_combo.showPopup):
+            combo = ui.patient_combo
+            for idx in range(combo.count()):
+                part_id = combo.itemData(idx)
+                part = self._core.patients.get(part_id, None)
+                if part is not None and part.is_no_patient(part):
+                    part = None
+                with signals_blocked(combo):
+                    combo.setItemText(idx, "" if part is None else part.display_name)
+            orig()
+
+        ui.patient_combo.showPopup = patient_show_combo
+        # ui.patient_combo.activated.connect(self._patient_combo_activated)
         ui.add_patient_button.clicked.connect(lambda: add_patient_window.clear_content().show())
         ui.del_patient_button.clicked.connect(self._del_patient)
         ui.modify_patient_button.clicked.connect(
@@ -81,6 +99,7 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         idx = combo.findData(None if patient is None else patient.id)
         with signals_blocked(combo):
             combo.setCurrentIndex(idx)
+            combo.setItemText(idx, "" if patient is None else patient.id)
         diagnosis = self.ui.patient_details_textEdit
         with signals_blocked(diagnosis):
             diagnosis.setText("" if patient is None else patient.diagnosis)
@@ -90,9 +109,8 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         combo = self.ui.patient_combo
         idx = combo.findData(patient.id)
         if idx < 0:
-            combo.addItem(patient.display_name, patient.id)
+            combo.addItem(patient.id, patient.id)
         else:
-            combo.setItemText(idx, patient.display_name)
             if idx == combo.currentIndex():
                 before = self.ui.patient_details_textEdit.toPlainText().strip()
                 if before != patient.diagnosis:
@@ -102,7 +120,8 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
     def _on_patient_removed(self, patient: Participant) -> None:
         combo = self.ui.patient_combo
         idx = combo.findData(patient.id)
-        combo.removeItem(idx)
+        with signals_blocked(combo):
+            combo.removeItem(idx)
 
     @call_on_gui
     def _on_task_selected(self, task_code: str):
@@ -126,6 +145,28 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
             self.setEnabled(True)
 
         self._core.launch_task(callback=cb)
+
+    def _patient_combo_activated(self):
+        combo = self.ui.patient_combo
+        idx = combo.currentIndex()
+        part: Participant | None
+        if idx < 0:
+            part = None
+        else:
+            part = combo.currentData()
+        logger.verbose("selected participant: %s", part)
+        for idx in range(combo.count()):
+            part_id = combo.itemData(idx)
+            part = self._core.patients.get(part_id, None)
+            if part is not None and part.is_no_patient(part):
+                part = None
+            combo.setItemText(idx, "" if part is None else part.display_name)
+        # def doit():
+        #     with signals_blocked(combo):
+        #         combo.setCurrentText("" if part is None else f"{part.id}")
+        #     # NB: this also reset the current Selection...
+        #
+        # call_on_gui(doit, force_signal=True)
 
     def _del_patient(self) -> None:
         patient = self._selected_patient

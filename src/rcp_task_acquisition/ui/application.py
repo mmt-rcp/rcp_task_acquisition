@@ -39,7 +39,8 @@ def exec_app(rcp_run_context: RcpRunContext):
         signal.signal(signal.SIGTERM, signal_handler)
         main_window = SelectProtocolWindow(core=core)
         # to have smth:
-        core.add_patient(Participant(id="foobar", first_name="first", last_name="last"))
+        # core.add_patient(Participant(id="foobar", first_name="first", last_name="last"))
+        core.load_db()
         main_window.show()
         return app.exec()
     finally:
