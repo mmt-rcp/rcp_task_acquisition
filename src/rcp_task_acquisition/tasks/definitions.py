@@ -21,3 +21,6 @@ class TaskTrialClassConfig:
 
     def is_calibration(self) -> bool:
         return self.code.startswith("calibrate")
+
+
+no_task_config = TaskTrialClassConfig("code", "Task", "path")

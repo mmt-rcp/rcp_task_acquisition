@@ -4,7 +4,7 @@ from PySide6 import QtWidgets
 
 from rcp_task_acquisition.core import RcpCore
 from rcp_task_acquisition.tasks_definitions import calibrate, naturalistic_speech_task_config
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
+from rcp_task_acquisition.tasks.definitions import no_task_config
 from rcp_task_acquisition.ui.helpers import enabling_control_widgets
 from rcp_task_acquisition.ui.tasks.ui_void import Ui_VoidWidget
 from rcp_task_acquisition.ui.ui_task_trial_widget import Ui_task_trial_widget
@@ -29,7 +29,7 @@ TrialUiType = TypeVar("TrialUiType")
 class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
     # both must be redefined by subclasses:
     ui_class: type[TrialUiType] = Ui_VoidWidget  # type: ignore
-    task_config = TaskTrialClassConfig("code", "Task", "path")
+    task_config = no_task_config
 
     def __init__(self, parent: QtWidgets.QWidget | None = None, *, core: RcpCore):
         super().__init__(parent)
