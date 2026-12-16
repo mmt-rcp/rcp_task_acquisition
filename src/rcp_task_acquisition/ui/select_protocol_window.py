@@ -65,9 +65,6 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
             ui.protocol_combo.addItem(task_code, task_code)
         self._core.select_task(ui.protocol_combo.currentData())
         serials = CamProcessListCameras.get_serials()  # should be in algo thread
-        serials += list(map(str, range(4)))
-        serials.append("24044011")
-        serials.append("24041797")
         self._core.set_available_serials(serials)
 
     def register_core(self, core: RcpCore) -> None:
