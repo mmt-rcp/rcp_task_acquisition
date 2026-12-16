@@ -146,7 +146,7 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
 
         self._core.launch_task(callback=cb)
 
-    def _patient_combo_activated(self):
+    def _patient_combo_activated(self) -> None:
         combo = self.ui.patient_combo
         idx = combo.currentIndex()
         part: Participant | None
@@ -161,12 +161,6 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
             if part is not None and part.is_no_patient(part):
                 part = None
             combo.setItemText(idx, "" if part is None else part.display_name)
-        # def doit():
-        #     with signals_blocked(combo):
-        #         combo.setCurrentText("" if part is None else f"{part.id}")
-        #     # NB: this also reset the current Selection...
-        #
-        # call_on_gui(doit, force_signal=True)
 
     def _del_patient(self) -> None:
         patient = self._selected_patient
