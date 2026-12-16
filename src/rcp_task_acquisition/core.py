@@ -305,6 +305,7 @@ class RcpCore:
             task_code=task_code,
             cameras=cams_cfg,
             hardware=task_hard_cfg,
+            task_class_config=task_class_config,
         )
         self._labjack.set_array_value(np.nan)
         with err_catcher:
@@ -374,9 +375,14 @@ class RcpCore:
     def start_trial(self) -> None:
         self.ensure_state(CoreState.TASK_RUNNING)
         self.ensure_hardware_running(False)
+        self.metapath.parent.mkdir(parents=True, exist_ok=True)
         self.trial_count += 1
+        self._task_run_ctx.trial = self.trial_count
         with err_catcher:
-            self._cams_front.startAq()
+            # self._cams_front.startAq()
+            self._cams_front.start_recording(
+                self.base_dir, self.sess_dir, self.path_base, self.trial_count
+            )
             self._serial_dev.begin_streaming(self.session_count, self.trial_count)
         self._state = CoreState.TASK_TRIAL_RUNNING
         logger.info("started trial")
