@@ -15,6 +15,7 @@ import numpy as np
 from rcp_task_acquisition.algo import put_to_algo
 from rcp_task_acquisition.cameras_frontend import CamerasFrontend
 from rcp_task_acquisition.labjack_frontend import LabJackFrontend
+from rcp_task_acquisition.models.ParticipantDatabase import ParticipantDatabase
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
 
@@ -156,6 +157,16 @@ class RcpCore:
             raise ValueError(f"hardware_running")
 
     @property
+    def patient_database_path(self) -> Path:
+        return self._ctx.base_dir.joinpath("database")
+
+    @property
+    def _patients_db(self) -> ParticipantDatabase:
+        db = ParticipantDatabase()
+        db.connect(self._ctx.base_dir)
+        return db
+
+    @property
     def patients(self) -> dict[ParticipantIdType | None, Participant]:
         return self._patients
 
@@ -181,13 +192,33 @@ class RcpCore:
         assert patient is not None
         return patient
 
-    def add_patient(self, patient: Participant, *, select: bool = False) -> None:
+    def load_db(self) -> None:
+        with self._patients_db as db:
+            patients = db.get_participants_list()
+        for patient in patients:
+            self.add_patient(patient, save_db=False)
+
+    def add_patient(
+        self, patient: Participant, *, select: bool = False, save_db: bool = True
+    ) -> None:
         prev = self._patients.get(patient.id, None)
         if prev is None:
             logger.info("adding patient: %s", patient)
         else:
             logger.info("updating patient: %s", patient)
         self._patients[patient.id] = patient
+        if save_db:
+            with self._patients_db as db:
+                if prev is None:
+                    db.add_participant(
+                        patient.id,
+                        patient.first_name,
+                        patient.last_name,
+                        patient.age,
+                        patient.diagnosis,
+                    )
+                else:
+                    db.update_patient(patient)
         # self.events.patients_updated()
         self.events.patient_added(patient)
         if select:
@@ -198,12 +229,14 @@ class RcpCore:
         if patient is None:
             return
         selected = self._selected_patient
+        with self._patients_db as db:
+            db.remove_participant(patient_id)
         logger.info("removed patient: %s", patient)
         self.events.patient_removed(patient)
         if selected is not None and selected.id == patient_id:
             self.select_patient(None)
 
-    def select_task(self, task_code: str | None) -> None:
+    def select_task(self, task_code: str) -> None:
         prev, self._selected_task_code = self._selected_task_code, task_code
         if prev == task_code:
             return
