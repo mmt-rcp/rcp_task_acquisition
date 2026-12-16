@@ -127,7 +127,7 @@ class LabJackWidget(QtWidgets.QWidget):
         self.core.update_labjack_stream()
         self.plot_labjack_values()
 
-    def plot_labjack_values(self):
+    def plot_labjack_values(self) -> None:
         arr_step = 0
         # if self.handshake.value == 1:
         y_plot_points = self.core.labjack.array_view
