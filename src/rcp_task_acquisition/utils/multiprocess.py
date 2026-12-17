@@ -35,10 +35,14 @@ class ProcessWithLogging(Process):
         else:
             del cls.run
 
-    def __init__(self, *args, target: Callable | None = None, **kwargs) -> None:
+    def __init__(
+        self, *args, target: Callable | None = None, name: str | None = None, **kwargs
+    ) -> None:
         self._orig_target = target
         kwargs["target"] = self.pre_run
-        super().__init__(*args, **kwargs)
+        if name is None:
+            name = self.__class__.__name__
+        super().__init__(*args, **kwargs, name=name)
         self._logging_config = make_log_dict_config()
 
     def pre_run(self, *args, **kwargs):
@@ -59,9 +63,9 @@ class ProcessWithLogging(Process):
             # before call it.
         # logger.info("target: %s", target)
         # logger.debug("args=%s, kwargs=%s")
-        logger.debug(
-            "%s: starting target=%s args=%s kwargs=%s", self.name, target, self._args, self._kwargs
-        )
+        # logger.debug(
+        #     "%s: starting target=%s args=%s kwargs=%s", self.name, target, self._args, self._kwargs
+        # )
         try:
             target(*args) if kwargs is None else target(*args, **kwargs)
         except BaseException as err:
