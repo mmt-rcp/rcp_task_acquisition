@@ -63,7 +63,9 @@ class ParticipantDatabase:
                 logger.error("Could not create patient: %s", err)
                 continue
             age = typing.cast(str, typing.cast(object, patient.age))
-            if not age.isnumeric():
+            if age.isnumeric():
+                patient.age = int(age)
+            else:
                 logger.warning(
                     "Invalid age for patient %s: %s ; patient age will be 0", patient.id, age
                 )
@@ -86,7 +88,7 @@ class ParticipantDatabase:
         diagnosis: str,
     ):
         assert self.connection is not None
-        insert = """
+        insert_or_update = """
         INSERT INTO Participants (
             ParticipantId,
             FirstName,
@@ -94,12 +96,21 @@ class ParticipantDatabase:
             Age,
             Diagnosis
         ) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (ParticipantId) DO 
+        UPDATE SET
+            FirstName = ?,
+            LastName = ?,
+            Age = ?,
+            Diagnosis = ?
+        WHERE ParticipantId = ? 
         """
         s_age = str(age)  # given current db have been created with VARCHAR age
         args = (participant_id, first_name, last_name, s_age, diagnosis)
+        args2 = args[1:] + args[:1]  # put participant_id last
+        all_args = args + args2
 
         try:
-            self.cursor.execute(insert, args)
+            self.cursor.execute(insert_or_update, all_args)
             self.connection.commit()
             logger.debug("successfully added row to DB")
             return True, participant_id

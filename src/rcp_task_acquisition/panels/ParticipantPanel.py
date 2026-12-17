@@ -115,7 +115,14 @@ class ParticipantPanel:
             return
         first_name = self.first_name_box.GetValue()
         last_name = self.last_name_box.GetValue()
-        age = self.age_box.GetValue()
+        age = self.age_box.GetValue().strip()
+        if age.isnumeric():
+            age = int(age)
+        elif age == "":
+            age = 0
+        else:
+            logger.warning("expected numeric age, got %r", age)
+            age = 0
         diagnosis = self.diagnosis_box.GetValue()
 
         participantDB = ParticipantDatabase()
