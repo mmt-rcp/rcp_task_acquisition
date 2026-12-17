@@ -404,10 +404,14 @@ class CamerasFrontend:
             self.camaq.value = 1
 
         for cam in self._cam_by_idx:
-            cam.put_to(CameraProcess.CameraCommand.START, timeout=0)
-        for prim_cam_serial in self.primary_cams:
-            cam = self.cam_dict[prim_cam_serial]
-            cam.put_to(CameraProcess.CameraCommand.TRIG_OFF, timeout=0)
+            if not cam.base_config.ismaster:
+                cam.put_to(CameraProcess.CameraCommand.START, timeout=0)
+        for cam in self._cam_by_idx:
+            if cam.base_config.ismaster:
+                cam.put_to(CameraProcess.CameraCommand.START, timeout=0)
+        # for prim_cam_serial in self.primary_cams:
+        #     cam = self.cam_dict[prim_cam_serial]
+        #     cam.put_to(CameraProcess.CameraCommand.TRIG_OFF, timeout=0)
 
     def stopAq(self) -> None:
         logger.verbose("stopAq started")
@@ -473,12 +477,12 @@ class CamerasFrontend:
         aqH = self.aqH = [0] * len(self._cam_by_idx)
         aqW = self.aqW = [0] * len(self._cam_by_idx)
         # so that other code depending on it will be good regardless of success below.
-        message = "crop" if self.crop else "full"
         errors = {}
         #
         for cam_d in self._cam_by_idx:
+            raw = (CameraCommand.UPDATE_SETTINGS, (self.crop,), None)
             try:
-                cam_d.put_to(CameraCommand.UPDATE_SETTINGS, timeout=0)
+                cam_d.put_to(raw, timeout=0)
             except Exception as err:
                 logger.error("%s: could not update settings: %s", cam_d.name, err)
                 errors[cam_d.name] = err
@@ -490,31 +494,14 @@ class CamerasFrontend:
             remain = max(0, p_timeout - time.perf_counter())
             try:
                 ret = cam_d.get_from(timeout=remain)
-                if ret != "done":
-                    raise RuntimeError(f"camera failed: {ret}")
+                width, height = ret
             except Exception as err:
                 logger.error("%s: could not update settings: %s", cam_d.name, err)
                 errors[cam_d.name] = err
             else:
-                try:
-                    cam_d.put_to(message, timeout=0)
-                except Exception as err:
-                    logger.error("%s: could not put crop/full: %s", cam_d.name, err)
-                    errors[cam_d.name] = err
-
-        p_timeout = time.perf_counter() + 3
-        for cam_d in self._cam_by_idx:
-            if cam_d.name in errors:
-                continue
-            remain = max(0, p_timeout - time.perf_counter())
-            try:
-                width, height = cam_d.get_from(timeout=remain)
-            except Exception as err:
-                logger.error("could not read W/H: %s", err)
-                errors[cam_d.name] = err
-            else:
                 aqW[cam_d.idx] = width
                 aqH[cam_d.idx] = height
+
         if errors:
             raise RuntimeError(f"{errors}")
 
@@ -523,7 +510,7 @@ class CamerasFrontend:
             cam_d.put_to(CameraCommand.SET_EXPOSURE, timeout=1)
         self.startAq()
         self.camaq.value = 1
-        time.sleep(1)
+        time.sleep(0.5)
         self.camaq.value = 0
         self.stopAq()
         for cam_d in self._cam_by_idx:
@@ -535,7 +522,7 @@ class CamerasFrontend:
             cam_d.put_to(CameraCommand.SET_BALANCE, timeout=1)
         self.startAq()
         self.camaq.value = 1
-        time.sleep(1)
+        time.sleep(0.5)
         self.camaq.value = 0
         self.stopAq()
         primary_rate = self.framerate
