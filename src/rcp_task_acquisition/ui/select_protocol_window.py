@@ -47,7 +47,6 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
             orig()
 
         ui.patient_combo.showPopup = patient_show_combo
-        # ui.patient_combo.activated.connect(self._patient_combo_activated)
         ui.add_patient_button.clicked.connect(lambda: add_patient_window.clear_content().show())
         ui.del_patient_button.clicked.connect(self._del_patient)
         ui.modify_patient_button.clicked.connect(
@@ -143,22 +142,6 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
 
         self._core.launch_task(callback=cb)
 
-    def _patient_combo_activated(self) -> None:
-        combo = self.ui.patient_combo
-        idx = combo.currentIndex()
-        part: Participant | None
-        if idx < 0:
-            part = None
-        else:
-            part = combo.currentData()
-        logger.verbose("selected participant: %s", part)
-        for idx in range(combo.count()):
-            part_id = combo.itemData(idx)
-            part = self._core.patients.get(part_id, None)
-            if part is not None and part.is_no_patient(part):
-                part = None
-            combo.setItemText(idx, "" if part is None else part.display_name)
-
     def _del_patient(self) -> None:
         patient = self._selected_patient
         if patient is None:
@@ -176,7 +159,7 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         txt = self.ui.patient_details_textEdit.toPlainText().strip()
         if txt != patient.diagnosis:
             patient.diagnosis = txt
-            self._core.add_patient(patient)  # ensure it's updated in db
+            self._core.add_patient(patient, save_db=True)  # ensure it's updated in db
 
     def show(self) -> None:
         center_window(self)

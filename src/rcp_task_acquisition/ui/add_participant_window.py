@@ -37,7 +37,7 @@ class AddParticipantWindow(QtWidgets.QMainWindow):
             age=int(age),
             diagnosis=diagnosis,
         )
-        self._core.add_patient(patient, select=True)
+        self._core.add_patient(patient, select=True, save_db=True)
 
     def clear_content(self) -> Self:
         ui = self.ui
