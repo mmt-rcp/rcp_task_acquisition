@@ -18,6 +18,7 @@ from rcp_task_acquisition.labjack_frontend import LabJackFrontend
 from rcp_task_acquisition.models.ParticipantDatabase import ParticipantDatabase
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
+from rcp_task_acquisition.stimulus_frontend import StimulusFrontend
 
 from rcp_task_acquisition.task_context import RcpTaskContext
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
@@ -118,6 +119,8 @@ class RcpCore:
         )
         self._cams_front = CamerasFrontend(rcp_context=rcp_context)
         self._task_run_ctx = RcpTaskContext()
+        self._stimulus_frontend = StimulusFrontend()
+        self._stimulus_frontend.start()
         self.session_count = 0
         self.trial_count = 0
         self.date_string = ""
@@ -475,3 +478,10 @@ class RcpCore:
     @put_to_algo
     def tense_pulse(self) -> None:
         self._serial_dev.tense_pulse()
+
+    def show_patient_cameras(self) -> None:
+        self._stimulus_frontend.hide()
+        ...
+
+    def hide_patient_cameras(self) -> None:
+        self._stimulus_frontend.show()

@@ -32,6 +32,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui.hardware_test_button.toggled.connect(self._start_stop_hardware_test)
         ui.toggle_cams_button.clicked.connect(self._toggle_cams)
         ui.tens_test_button.clicked.connect(self._tens_test)
+        ui.patient_cams_view_button.toggled.connect(self._toggle_patient_cams)
         #
         ui.task_panel.close()
         ui.right_panel_layout.replaceWidget(ui.task_panel, self._task_widget)
@@ -85,6 +86,13 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
 
     def _tens_test(self):
         self._core.tense_pulse()
+
+    def _toggle_patient_cams(self):
+        toggled = self.ui.patient_cams_view_button.isChecked()
+        if toggled:
+            self._core.show_patient_cameras()
+        else:
+            self._core.hide_patient_cameras()
 
     @call_on_gui
     def _on_cams_configured(self, cams: list[CamSettings]) -> None:
