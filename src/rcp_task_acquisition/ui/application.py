@@ -14,7 +14,6 @@ from PySide6 import QtWidgets
 
 from rcp_task_acquisition import algo
 from rcp_task_acquisition.core import RcpCore
-from rcp_task_acquisition.models.participant import Participant
 from rcp_task_acquisition.run_app import prepare_run_app
 from rcp_task_acquisition.ui.select_protocol_window import SelectProtocolWindow
 from rcp_task_acquisition.utils.run_context import RcpRunContext
