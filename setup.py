@@ -1,5 +1,7 @@
 import os
+import platform
 import subprocess
+import sysconfig
 from pathlib import Path
 
 from setuptools import Command, setup
@@ -33,15 +35,26 @@ class BuildQt(Command):
         """
         Sets the proper command names for the compiling tools.
         """
-        self.pyrcc = "pyside6-rcc"
-        self.pyuic = "pyside6-uic"
-        self.ruff = "ruff"
+        if platform.system() == "Windows":
+            scripts_dir = sysconfig.get_paths()["scripts"]
+
+            def _init(cmd):
+                return Path(scripts_dir, cmd + ".exe").as_posix()
+        else:
+
+            def _init(cmd):
+                return cmd
+
+        self.pyrcc = _init("pyside6-rcc")
+        self.pyuic = _init("pyside6-uic")
+        self.ruff = _init("ruff")
 
     def finalize_options(self):
         pass
 
     def _compile_ui(self, infile: Path, outfile: Path):
-        subprocess.check_call([self.pyuic, infile.as_posix(), "-o", outfile.as_posix()])
+        args = [self.pyuic, infile.as_posix(), "-o", outfile.as_posix()]
+        subprocess.check_call(args)
         subprocess.check_call(
             [
                 self.ruff,
