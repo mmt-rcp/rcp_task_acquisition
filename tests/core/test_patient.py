@@ -1,7 +1,6 @@
 import dataclasses
 
 import pytest
-from anyio import pytest_plugin
 
 from rcp_task_acquisition.models.participant import Participant
 
