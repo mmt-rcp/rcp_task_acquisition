@@ -170,6 +170,11 @@ class RcpCore:
     def patients(self) -> dict[ParticipantIdType | None, Participant]:
         return self._patients
 
+    def get_patient_by_id(self, patient_id: ParticipantIdType | None) -> Participant | None:
+        if not patient_id:
+            return None
+        return self._patients.get(patient_id)
+
     def select_patient(self, patient: Participant | None) -> None:
         prev, self._selected_patient = self._selected_patient, patient
         if prev == patient:
@@ -192,14 +197,15 @@ class RcpCore:
         assert patient is not None
         return patient
 
-    def load_db(self) -> None:
+    def load_db(self) -> list[Participant]:
         with self._patients_db as db:
             patients = db.get_participants_list()
         for patient in patients:
             self.add_patient(patient, save_db=False)
+        return patients
 
     def add_patient(
-        self, patient: Participant, *, select: bool = False, save_db: bool = True
+        self, patient: Participant, *, select: bool = False, save_db: bool = False
     ) -> None:
         prev = self._patients.get(patient.id, None)
         if prev is None:
@@ -209,16 +215,13 @@ class RcpCore:
         self._patients[patient.id] = patient
         if save_db:
             with self._patients_db as db:
-                if prev is None:
-                    db.add_participant(
-                        patient.id,
-                        patient.first_name,
-                        patient.last_name,
-                        patient.age,
-                        patient.diagnosis,
-                    )
-                else:
-                    db.update_patient(patient)
+                db.add_participant(
+                    patient.id,
+                    patient.first_name,
+                    patient.last_name,
+                    patient.age,
+                    patient.diagnosis,
+                )
         # self.events.patients_updated()
         self.events.patient_added(patient)
         if select:
