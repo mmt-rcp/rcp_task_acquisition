@@ -3,6 +3,13 @@ wxpython == 4.2.5 ; platform_system == 'Windows'
 # NB: limiting wxpython to <4.3 as current latest(4.3.1) makes laggy cam content refresh in UI
 wxpython >= 4.2.1, < 5 ; platform_system != 'Windows'
 # 4.2.1 is system available version on Ubuntu 24.04
+###
+# new: conservative on allowed range:
+pyside6 >= 6.10, < 6.11
+pyqtgraph >= 0.14.0, < 0.15
+events >= 0.5, < 0.6
+###
+#
 psychopy >= 2026.2.4, < 2027  # experiments run
 numpy >= 2, < 3 ; python_version >= '3.12'
 numpy >= 1.24, < 2 ; python_version < '3.12'

@@ -453,7 +453,7 @@ class MainFrame(wx.Frame):
         else:
             trial_panel = self.trial_panel
             self.task_active = False
-            self.serial_device.write("A")
+            self.serial_device.tense_pulse()
             #
             self.video_status.value = VideoStatus.STOP
             controls_panel.session_button.SetLabel("Start Task")
@@ -1036,7 +1036,7 @@ class MainFrame(wx.Frame):
         return True
 
     def tens_pulse(self, event: wx.Event) -> None:
-        self.serial_device.write("A")
+        self.serial_device.tense_pulse()
 
     def quitButton(self) -> None:
         """
