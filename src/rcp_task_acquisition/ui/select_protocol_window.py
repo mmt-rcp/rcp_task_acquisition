@@ -9,6 +9,10 @@ from rcp_task_acquisition.ui.task_master_window import TaskMasterWindow
 from rcp_task_acquisition.ui.ui_select_protocol_window import Ui_select_protocol_window
 from rcp_task_acquisition.utils.camera_utils import CamProcessListCameras
 from rcp_task_acquisition.utils.logger import get_logger
+from rcp_task_acquisition.utils.observable_object import (
+    register_events_callbacks,
+    unregister_events_callbacks,
+)
 
 logger = get_logger(__name__)
 
@@ -66,15 +70,24 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         serials = CamProcessListCameras.get_serials()  # should be in algo thread
         self._core.set_available_serials(serials)
 
-    def register_core(self, core: RcpCore) -> None:
+    def _events_callbacks(self, core: RcpCore):
         evt = core.events
-        evt.patient_added += self._on_patient_added
-        evt.patient_removed += self._on_patient_removed
-        evt.patient_selected += self._on_patient_selected
-        evt.task_selected += self._on_task_selected
-        evt.task_exited += self._on_task_exited
-        evt.task_launched += self._on_task_launched
+        return (
+            (evt.patient_added, self._on_patient_added),
+            (evt.patient_removed, self._on_patient_removed),
+            (evt.patient_selected, self._on_patient_selected),
+            (evt.task_selected, self._on_task_selected),
+            (evt.task_exited, self._on_task_exited),
+            (evt.task_launched, self._on_task_launched),
+        )
+
+    def register_core(self, core: RcpCore) -> None:
+        register_events_callbacks(self._events_callbacks(core))
         self._main_task.register_core(core)
+
+    def unregister_core(self, core: RcpCore) -> None:
+        self._main_task.unregister_core(core)
+        unregister_events_callbacks(self._events_callbacks(core))
 
     @property
     def _selected_task_code(self):
@@ -169,4 +182,6 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         self._main_task.hide()
         self._main_task.close()
         self._add_patient_window.close()
+        self.unregister_core(self._core)
+        self._core.exit_app()
         return super().close()

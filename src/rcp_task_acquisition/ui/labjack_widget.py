@@ -8,6 +8,7 @@ from .ui_labjack_widget import Ui_Form
 from ..core import RcpCore
 from ..utils import config, constants
 from ..utils.logger import get_logger
+from ..utils.observable_object import unregister_events_callbacks, register_events_callbacks
 
 logger = get_logger(__name__)
 
@@ -33,21 +34,27 @@ class LabJackWidget(QtWidgets.QWidget):
         timer.timeout.connect(self._on_timer_refresh)
         timer.setInterval(200)
 
+    def _events_callbacks(self, core: RcpCore):
+        events = core.events
+        labjack_events = core.labjack.events
+        return (
+            (events.hardware_test_started, self._on_hardware_test_started),
+            (events.task_started, self._on_task_started),
+        ) + (
+            (labjack_events.streams_updated, self._on_streams_updated),
+            (labjack_events.proc_started, self._on_lj_started),
+            (labjack_events.proc_stopped, self._on_lj_stopped),
+        )
+
     def register_core(self, core: RcpCore):
         prev = self._core
         if prev is not None:
-            events = prev.labjack.events
-            events.streams_updated -= self._on_streams_updated
-            events.proc_started -= self._on_lj_started
-            events.proc_stopped -= self._on_lj_stopped
+            unregister_events_callbacks(self._events_callbacks(prev))
         self._core = core
-        events = core.events
-        events.hardware_test_started += self._on_hardware_test_started
-        events.task_started += self._on_task_started
-        events = core.labjack.events
-        events.streams_updated += self._on_streams_updated
-        events.proc_started += self._on_lj_started
-        events.proc_stopped += self._on_lj_stopped
+        register_events_callbacks(self._events_callbacks(core))
+
+    def unregister_core(self, core: RcpCore):
+        unregister_events_callbacks(self._events_callbacks(core))
 
     @call_on_gui
     def _on_hardware_test_started(self):
