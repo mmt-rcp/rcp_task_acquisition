@@ -25,6 +25,8 @@ def void_run_no_target(self):
 class ProcessWithLogging(Process):
     __orig_run: Callable
 
+    default_daemon: bool = True
+
     @classmethod
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
@@ -40,6 +42,7 @@ class ProcessWithLogging(Process):
     ) -> None:
         self._orig_target = target
         kwargs["target"] = self.pre_run
+        kwargs["daemon"] = self.default_daemon
         if name is None:
             name = self.__class__.__name__
         super().__init__(*args, **kwargs, name=name)
