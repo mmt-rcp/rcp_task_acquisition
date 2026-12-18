@@ -16,7 +16,7 @@ class RcpTaskContext:
     )
 
 
-_registered_stimuli_classes = {}
+_registered_stimuli_classes: list[type["StimulusBaseNew"]] = []
 
 
 class StimulusBaseNew:

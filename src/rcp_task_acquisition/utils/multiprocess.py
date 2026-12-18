@@ -45,7 +45,7 @@ class ProcessWithLogging(Process):
         kwargs["daemon"] = self.default_daemon
         if name is None:
             name = self.__class__.__name__
-        super().__init__(*args, **kwargs, name=name)
+        super().__init__(*args, **kwargs, name=name)  # type: ignore
         self._logging_config = make_log_dict_config()
 
     def pre_run(self, *args, **kwargs):
