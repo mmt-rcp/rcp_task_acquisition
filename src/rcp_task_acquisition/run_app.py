@@ -66,9 +66,7 @@ def prepare_run_app(*, target_run_app: Callable[[RcpRunContext], int | None]) ->
         )
 
     rcp_context = RcpRunContext(
-        config_dir=cfg_dir,
-        user_config=user_cfg,
-        tasks_config=task_cfg,
+        config_dir=cfg_dir, user_config=user_cfg, tasks_config=task_cfg, run_dir=args.run_dir
     )
 
     rc: int | None = -1
