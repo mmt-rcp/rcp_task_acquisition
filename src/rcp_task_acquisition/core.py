@@ -467,6 +467,7 @@ class RcpCore:
         self._serial_dev.init_serial()
         self._start_labjack()
         self._cams_front.startAq()
+        self._stimulus_frontend.start_hardware_test()
         self._serial_dev.begin_streaming(0, 0)
         self.events.hardware_test_started()
 
@@ -475,11 +476,12 @@ class RcpCore:
         if not self.hardware_test_running:
             return
         logger.info("stopping hardware test")
-        self.hardware_test_running = False
+        self._stimulus_frontend.stop_hardware_test()
         self._serial_dev.end_streaming()
         self._labjack.stop_labjack()
         self._cams_front.stopAq()
         # self._serial_dev.close()  keeping connected
+        self.hardware_test_running = False
         self.events.hardware_test_stopped()
 
     @put_to_algo
