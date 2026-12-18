@@ -126,7 +126,7 @@ void resetTimer(){
   startMillis    = millis();
   lastSendMillis = startMillis;
   secCounter = 1;
-  rngState = fixedSeed;
+  rngState = sess * 1000 + trial;
 }
 
 void readInteger(){
