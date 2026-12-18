@@ -1,18 +1,15 @@
 import wx
 
 from rcp_task_acquisition.panels.TrialPanel import TrialPanelWithInstructPlayback
-from rcp_task_acquisition.tasks.VowelSpace.VowelSpace import VowelSpace
+from rcp_task_acquisition.tasks.VowelSpace import task_config
 from rcp_task_acquisition.tasks.VowelSpace.constants import VIDEO_PATHS
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 
 class VowelSpacePanel(TrialPanelWithInstructPlayback):
-    task_trial_item_config = TaskTrialClassConfig(
-        "vowel_space", "Vowel Space", "vowelspacearea", VowelSpace
-    )
+    task_trial_item_config = task_config
 
     syllable_start_video_button: wx.ToggleButton
     syllable_pause_video_button: wx.ToggleButton

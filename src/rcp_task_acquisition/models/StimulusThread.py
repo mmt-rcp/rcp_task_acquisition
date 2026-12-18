@@ -9,20 +9,6 @@ from typing import Any, Callable
 
 import wx
 
-from rcp_task_acquisition.tasks.bases import StimulusBase
-from rcp_task_acquisition.tasks.Calibration.task import CalibrationTask
-from rcp_task_acquisition.tasks.Diadochokinesis.Diadochokinesis import Diadochokinesis
-from rcp_task_acquisition.tasks.HardwareTest import HardwareTest
-from rcp_task_acquisition.tasks.NaturalisticSpeech.NaturalisticSpeech import NaturalisticSpeech
-from rcp_task_acquisition.tasks.NBack.NBack import N_back
-from rcp_task_acquisition.tasks.ReachGrasp.ReachGrasp import ReachGrasp
-from rcp_task_acquisition.tasks.Sara.Sara import Sara
-from rcp_task_acquisition.tasks.ToneTaps.ToneTaps import ToneTapsClosed
-from rcp_task_acquisition.tasks.UpdrsTap.BasicTaps import BasicTaps
-from rcp_task_acquisition.tasks.VerbalFluency.VerbalFluency import VerbalFluency
-from rcp_task_acquisition.tasks.VerbGeneration.VerbGeneration import VerbGeneration
-from rcp_task_acquisition.tasks.VowelSpace.VowelSpace import VowelSpace
-from rcp_task_acquisition.utils.displays import Window
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithLogging
 from rcp_task_acquisition.utils.run_context import RcpRunContext
@@ -54,7 +40,7 @@ class StimulusResponse(str, Enum):
 
 
 class StimulusThread(ProcessWithLogging):
-    window: Window  # NB: this is the patient monitor window
+    # window: Window  # NB: this is the patient monitor window
 
     def __init__(
         self,
@@ -82,8 +68,10 @@ class StimulusThread(ProcessWithLogging):
         self.button = button
         self.child_message_queue = child_message_queue
         self.totalStimFrames = 0
-        self.stimulus: StimulusBase | None = None
-        self._hardware_test: HardwareTest | None = None
+        # from rcp_task_acquisition.tasks.bases import StimulusBase
+        self.stimulus: "rcp_task_acquisition.tasks.bases.StimulusBase | None" = None  # type: ignore
+        # from rcp_task_acquisition.tasks.HardwareTest import HardwareTest
+        self._hardware_test: "rcp_task_acquisition.tasks.HardwareTest.HardwareTest | None" = None  # type: ignore
         self.resultsq = resultsq
         self.press_count = press_count
         self.video_status = video_status
@@ -195,6 +183,10 @@ class StimulusThread(ProcessWithLogging):
 
     def _handle_vowel_space(self) -> None:
         stimulus = self.stimulus
+        from rcp_task_acquisition.tasks.Diadochokinesis.Diadochokinesis import Diadochokinesis
+        from rcp_task_acquisition.tasks.VerbalFluency.VerbalFluency import VerbalFluency
+        from rcp_task_acquisition.tasks.VowelSpace.VowelSpace import VowelSpace
+
         if not isinstance(stimulus, (VowelSpace, Diadochokinesis, VerbalFluency)):
             logger.error("unexpected stimulus instance for vowel space: %s", stimulus)
             return
@@ -224,6 +216,8 @@ class StimulusThread(ProcessWithLogging):
         }
         hwtest = self._hardware_test
         if hwtest is None:
+            from rcp_task_acquisition.tasks.HardwareTest import HardwareTest
+
             hwtest = self._hardware_test = HardwareTest(base_vars)
         hwtest.present()
         self.window.idle(time_list=[])
@@ -241,6 +235,8 @@ class StimulusThread(ProcessWithLogging):
         self.close_window()
 
     def run(self) -> None:
+        from rcp_task_acquisition.utils.displays import Window
+
         self.window = Window(screen=self.screenConfig, fullScreen=True)
         # import pyglet.window.xlib  # delayed on purpose
         win_handle: "pyglet.window.xlib.XlibWindow" = self.window.winHandle  # type: ignore
@@ -288,6 +284,21 @@ class StimulusThread(ProcessWithLogging):
             self._reentrant_check_commands -= 1
 
     def init_stimuli(self) -> None:
+        from rcp_task_acquisition.tasks.bases import StimulusBase
+        from rcp_task_acquisition.tasks.Calibration.task import CalibrationTask
+        from rcp_task_acquisition.tasks.Diadochokinesis.Diadochokinesis import Diadochokinesis
+        from rcp_task_acquisition.tasks.NaturalisticSpeech.NaturalisticSpeech import (
+            NaturalisticSpeech,
+        )
+        from rcp_task_acquisition.tasks.NBack.NBack import N_back
+        from rcp_task_acquisition.tasks.ReachGrasp.ReachGrasp import ReachGrasp
+        from rcp_task_acquisition.tasks.Sara.Sara import Sara
+        from rcp_task_acquisition.tasks.ToneTaps.ToneTaps import ToneTapsClosed
+        from rcp_task_acquisition.tasks.UpdrsTap.BasicTaps import BasicTaps
+        from rcp_task_acquisition.tasks.VerbalFluency.VerbalFluency import VerbalFluency
+        from rcp_task_acquisition.tasks.VerbGeneration.VerbGeneration import VerbGeneration
+        from rcp_task_acquisition.tasks.VowelSpace.VowelSpace import VowelSpace
+
         base_vars = {
             "display": self.window,
             "frame": self.frame,

@@ -1,21 +1,15 @@
 import wx
 
 from rcp_task_acquisition.panels.TrialPanel import TrialPanelWithInstructPlayback
-from rcp_task_acquisition.tasks.ToneTaps.ToneTaps import ToneTapsClosed
+from rcp_task_acquisition.tasks.ToneTaps import task_config
 from rcp_task_acquisition.tasks.ToneTaps.constants import IVRY_TAPS_VIDEO_PATHS
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 
 class ToneTapsClosedPanel(TrialPanelWithInstructPlayback):
-    task_trial_item_config = TaskTrialClassConfig(
-        "tone_taps_closed",
-        "Finger Tap: Motor Variant",
-        "fingertaptiming",
-        ToneTapsClosed,
-    )
+    task_trial_item_config = task_config
 
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)

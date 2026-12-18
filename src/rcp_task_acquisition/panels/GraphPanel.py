@@ -36,8 +36,6 @@ class GraphPanel(wx.Panel):
         ] = []  # looks to be this, result of (plot,) = self.axes.plot(..)
         self.lines: list[Line2D] = []  # same
         self.labjack_choices: list[wx.Choice] = []
-        # self.input_checkboxes = []  # unused
-        self.constant_labels: list[str] = []
         self.test_lines: list[Line2D] = []
         self.default_index: list[int] = []
         self.voltage: list[tuple[float, float]] = []
@@ -375,12 +373,6 @@ class GraphPanel(wx.Panel):
         for index, line in enumerate(self.test_lines):
             line.set_ydata(np.full(60, np.nan))
         self.draw()
-
-    def set_constants(self, constants: list[str]) -> None:
-        self.constant_labels = constants
-
-    def reset(self):
-        self.color_index = 0
 
     def update_label(self, index: int, new_label: str | int) -> None:
         if new_label == -1:

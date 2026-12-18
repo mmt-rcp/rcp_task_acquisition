@@ -1,12 +1,12 @@
 import ctypes
 import io
+import platform
 import threading
 import time
 from multiprocessing import sharedctypes
 from pathlib import Path
 from typing import Optional, Any
 
-import PySpin
 import numpy as np
 from labjack import ljm
 
@@ -173,6 +173,12 @@ class LabJackDataStream(ProcessWithCommands):
         logger.info("opened %s for writing", path)
 
     def run(self):
+        if platform.system() == "Windows":
+            # NB: this is somehow required since we've removed (useless) import (direct or indirect) of psychopy
+            # in this process.
+            winmm = ctypes.WinDLL("winmm")
+            if winmm.timeBeginPeriod(1) != 0:
+                raise RuntimeError("Could not set timeBeginPeriod(1)")
         try:
             self._run()
         finally:
@@ -185,7 +191,9 @@ class LabJackDataStream(ProcessWithCommands):
 
     def _run(self):
         set_high_prio()
-        logger.debug("Start labjack stream.")
+        import sys
+
+        logger.notice("Start labjack stream. psychopy=%s", sys.modules.get("psychopy"))
         data_1 = None
         data_2 = None
         debounce = 0
@@ -194,10 +202,19 @@ class LabJackDataStream(ProcessWithCommands):
         p_next_reconnect = time.perf_counter()
         first = True
 
+        log_delay = 5
+        p_next_log = time.perf_counter() + log_delay
+        cnt_packet = 0
+
         while not self._exit_requested:
+            p_now = time.perf_counter()
+            if p_now > p_next_log:
+                logger.debug("packet read=%s %.1f/s", cnt_packet, cnt_packet / log_delay)
+                p_next_log = p_now + log_delay
+                cnt_packet = 0
+
             if self.handle is None:
                 first = True
-                p_now = time.perf_counter()
                 if p_now < p_next_reconnect:
                     time.sleep(0.01)
                     continue
@@ -220,6 +237,8 @@ class LabJackDataStream(ProcessWithCommands):
                     time.perf_counter() + 2.5
                 )  # eventually necessary to allow flush of previous
                 continue
+
+            cnt_packet += 1
 
             self.stream_started.set()
             if first:
@@ -318,6 +337,6 @@ class LabJackDataStream(ProcessWithCommands):
         self._disconnect()
         try:
             ljm.closeAll()
-        except PySpin.SpinnakerException as err:
+        except ljm.LJMError as err:
             logger.warning("ljm.closeAll() failed: %s ; but continuing", err)
         self.numpy_arr[:] = np.nan

@@ -6,10 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
-import pandas as pd
 import pyaudio
-from psychopy import core, visual
-from psychopy.visual.vlcmoviestim import VlcMovieStim
 
 from rcp_task_acquisition.utils.constants import (
     DURATION,
@@ -62,6 +59,7 @@ class StimulusBase:
         self.first_frame = -1
         self.check_commands = check_commands
         self._task_trial_end_requested = False
+        from psychopy import core  # pre-import
 
     def is_trial_end_requested(self) -> bool:
         # if already set then don't check_commands
@@ -82,6 +80,8 @@ class StimulusBase:
         self.display.switch_patch()
         self.display.draw_patch()
         self.display.flip()
+        from psychopy import core
+
         clock = core.Clock()
         while not self.is_trial_end_requested():
             self.timer.value = int(clock.getTime())
@@ -123,6 +123,9 @@ class StimulusBase:
             logger.error("video at %s does not exist", path)
             self.video_status.value = VideoStatus.ERROR
             return
+        from psychopy import visual
+        from psychopy.visual.vlcmoviestim import VlcMovieStim
+
         logger.debug("playing %s", path)
         video = VlcMovieStim(
             self.display,

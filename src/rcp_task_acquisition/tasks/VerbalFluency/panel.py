@@ -3,8 +3,8 @@ from typing import Any
 
 import wx
 
-from rcp_task_acquisition.panels.TrialPanel import TrialPanel, TrialPanelWithInstructPlayback
-from rcp_task_acquisition.tasks.VerbalFluency.VerbalFluency import VerbalFluency
+from rcp_task_acquisition.panels.TrialPanel import TrialPanelWithInstructPlayback
+from rcp_task_acquisition.tasks.VerbalFluency import task_config
 from rcp_task_acquisition.tasks.VerbalFluency.constants import (
     PHONEMIC_LIST,
     PHONEMIC_PHRASE,
@@ -19,9 +19,8 @@ logger = get_logger(__name__)
 
 
 class VerbalFluencyPanel(TrialPanelWithInstructPlayback):
-    task_trial_item_config = TaskTrialClassConfig(
-        "verbal_fluency", "Verbal Fluency", "verbalfluency", VerbalFluency
-    )
+    task_trial_item_config = task_config
+
     _main_grid: wx.GridBagSizer
 
     def __init__(self, *args, **kwargs) -> None:

@@ -80,7 +80,6 @@ class LabjackFrontend:
         self.labjack_timer = timer
         self.press_count = press_count
         logger.debug("button %s", self.button_list)
-        self.graph_panel.set_constants(self.constants)
         for choice in self.labjack_choices:
             choice.Bind(wx.EVT_CHOICE, lambda _: self._update_graph_list())
         self.handshake = Value(ctypes.c_int, False)

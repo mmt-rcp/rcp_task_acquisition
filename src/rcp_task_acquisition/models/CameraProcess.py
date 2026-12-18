@@ -1,22 +1,19 @@
 import enum
-import multiprocessing
 import time
 from collections.abc import Callable
 from math import floor
 from queue import Empty
 
-import cv2
 import numpy as np
 import PySpin
 
 from rcp_task_acquisition.models.AsyncVideoWriter import AsyncFFmpegGPUWriter  # AsyncVideoWriter
 from rcp_task_acquisition.utils.camera_settings import CamSettings
 from rcp_task_acquisition.utils.camera_utils import identify_dropped_frames
-from rcp_task_acquisition.utils.config import CameraConfig, RcpUserConfig
+from rcp_task_acquisition.utils.config import RcpUserConfig
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithLogging
-from rcp_task_acquisition.utils.run_context import RcpRunContext
-from rcp_task_acquisition.utils.typing import SharedArray, SharedInt, FrameDimsTupleT
+from rcp_task_acquisition.utils.typing import SharedInt
 
 logger = get_logger(__name__)
 

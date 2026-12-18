@@ -4,6 +4,7 @@ from multiprocessing import sharedctypes
 from typing import Any
 
 import numpy as np
+import psychopy
 import pyaudio
 from psychopy import core, visual
 
@@ -13,11 +14,13 @@ from rcp_task_acquisition.tasks.ToneTaps.constants import (
     TAP_DURATION,
     TAP_FREQUENCY,
 )
-from rcp_task_acquisition.utils.constants import GLOBAL_CLOCK
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.typing import TaskMetaData, SharedInt
 
 logger = get_logger(__name__)
+
+
+GLOBAL_CLOCK = core.monotonicClock
 
 
 # Parameters
@@ -71,7 +74,7 @@ class ToneTapsClosed(bases.StimulusBase):
         self.press_count.value = 0
 
         # start phase
-        gToneTime = GLOBAL_CLOCK.getTime()
+        gToneTime = psychopy.core.monotonicClock.getTime()
         playTime: float = self.params["tone_delay"]
         clock = core.Clock()
         while self.press_count.value <= self.params["tone_number_per_trial"] - 1:
