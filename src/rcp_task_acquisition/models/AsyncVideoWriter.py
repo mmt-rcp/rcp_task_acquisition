@@ -1,4 +1,5 @@
 import os
+import platform
 import queue
 import subprocess
 import threading
@@ -54,13 +55,16 @@ class AsyncFFmpegGPUWriter:
             return False
 
     def _worker(self) -> None:
-        rcp_to_dir = Path(rcp_task_acquisition.__file__).parent.parent.parent
-        ffmpeg_dir = rcp_to_dir.joinpath("library", "ffmpeg", "bin")
         custom_env = os.environ.copy()
         # custom_env["PATH"] = str(ffmpeg_dir) + custom_env.get("PATH", "")
+        if platform.system() == "Windows":
+            rcp_to_dir = Path(rcp_task_acquisition.__file__).parent.parent.parent
+            ffmpeg_dir = rcp_to_dir.joinpath("library", "ffmpeg", "bin")
+            ffmpeg = ffmpeg_dir.joinpath("ffmpeg.exe").as_posix()
+        else:
+            ffmpeg = "ffmpeg"
         cmd = [
-            # "ffmpeg.exe",
-            ffmpeg_dir.joinpath("ffmpeg.exe").as_posix(),
+            ffmpeg,
             "-y",
             "-f",
             "rawvideo",
