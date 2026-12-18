@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import TypeVar, Any, Protocol
+from typing import TypeVar, Any, Protocol, TypeAlias
 
 from events import Events
 from typing_extensions import Self
@@ -91,3 +91,16 @@ class ObservableObject(Events):
 
         self.property_changed(name, new_value, old_value)
         return new_value
+
+
+EventsCallbacksT: TypeAlias = tuple[tuple[EventHandler, Callable], ...]
+
+
+def register_events_callbacks(events_callbacks: EventsCallbacksT) -> None:
+    for evt, cb in events_callbacks:
+        evt += cb
+
+
+def unregister_events_callbacks(events_callbacks: EventsCallbacksT) -> None:
+    for evt, cb in events_callbacks:
+        evt -= cb
