@@ -236,7 +236,6 @@ class LabJackDataStream(ProcessWithCommands):
                 logger.warning("data[1]: %s", data[1])
                 logger.warning("data[2]: %s", data[2])
 
-
             data_1 = data[1]
             data_2 = data[2]
             if int(data[1]) > 48:
