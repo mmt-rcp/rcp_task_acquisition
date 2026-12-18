@@ -235,21 +235,6 @@ class LabJackDataStream(ProcessWithCommands):
                 logger.warning("prev data[2]: %s", data_2)
                 logger.warning("data[1]: %s", data[1])
                 logger.warning("data[2]: %s", data[2])
-                try:
-                    ljm.eStreamStop(self.handle)
-                except ljm.ljm.LJMError as err:
-                    logger.warning("eStreamStop failed: %s", err)
-                    self.stop()
-                    p_next_reconnect = time.perf_counter() + 3
-                    continue
-                time.sleep(1)
-                try:
-                    self._start_stream()
-                except ljm.ljm.LJMError as err:
-                    logger.error("eStreamStart failed: %s", err)
-                    self.stop()
-                    p_next_reconnect = time.perf_counter() + 3
-                continue
 
             data_1 = data[1]
             data_2 = data[2]
