@@ -9,10 +9,12 @@ REPO_BASE_DIR = CODE_DIR.parent.parent  # top repo dir
 
 if platform.system() == "Windows":
     DEFAULT_CONFIG_DIR_PATH = Path("C:/Users/Public/Documents/rcp_config")
+    DEFAULT_RUN_DIR = Path("C:/Users/Public/Documents/rcp_run")
     DEFAULT_RAW_DATA_DIR = Path("D:/RawDataLocal")
 else:
-    DEFAULT_CONFIG_DIR_PATH = Path.home() / ".config/rcp_task_acquisition"
-    DEFAULT_RAW_DATA_DIR = Path.home() / "RawDataLocal"
+    DEFAULT_CONFIG_DIR_PATH = Path("~/Documents/rcp_config").expanduser()
+    DEFAULT_RUN_DIR = Path("~/Documents/rcp_run").expanduser()
+    DEFAULT_RAW_DATA_DIR = Path("~/RawDataLocal").expanduser()
 
 
 DEFAULT_USER_CONFIG_FILE_NAME = Path("userdata.yaml")

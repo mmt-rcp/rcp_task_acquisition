@@ -31,7 +31,7 @@ class ParticipantPanel:
 
     @property
     def database_path(self) -> Path:
-        return self._rcp_context.base_dir.joinpath("database")
+        return self._rcp_context.run_dir.joinpath("database")
 
     def _setup_data(self):
         id_text = wx.StaticText(self.panel, label="Id:")
