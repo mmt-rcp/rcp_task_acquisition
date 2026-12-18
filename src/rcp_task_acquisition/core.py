@@ -159,6 +159,13 @@ class RcpCore:
         if self.hardware_test_running != running:
             raise ValueError(f"hardware_running")
 
+    def exit_app(self):
+        self.exit_task()
+        self._stimulus_frontend.request_stop()
+        self._serial_dev.close()
+        self._cams_front.deinitialize()
+        self._labjack.stop_labjack()
+
     @property
     def patient_database_path(self) -> Path:
         return self._ctx.base_dir.joinpath("database")
