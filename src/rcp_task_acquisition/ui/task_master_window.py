@@ -15,6 +15,10 @@ from rcp_task_acquisition.ui.ui_task_trial_widget import Ui_task_trial_widget
 from rcp_task_acquisition.utils import config, constants
 from rcp_task_acquisition.utils.camera_settings import CamSettings
 from rcp_task_acquisition.utils.logger import get_logger
+from rcp_task_acquisition.utils.observable_object import (
+    register_events_callbacks,
+    unregister_events_callbacks,
+)
 
 logger = get_logger(__name__)
 
@@ -38,9 +42,6 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui.right_panel_layout.replaceWidget(ui.task_panel, self._task_widget)
         ui.task_panel = self._task_widget
         #
-        lj_widget: LabJackWidget = ui.labjack_widget
-        lj_widget.register_core(core)
-        #
         timer = self._timer_cams_update = QtCore.QTimer(self)
         timer.timeout.connect(self._cams_update)
         timer.setInterval(100)
@@ -53,21 +54,31 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     def trial_widget(self) -> TrialInnerWidget:
         return self._task_widget.ui.trial_inner_widget
 
-    def register_core(self, core: RcpCore) -> None:
+    def _events_callbacks(self, core: RcpCore):
         evt = core.events
-        evt.task_configured += self._on_task_configured
-        evt.task_launched += self._on_task_launched
-        evt.task_started += self._on_task_started
-        evt.trial_started += self._on_trial_started
-        evt.trial_stopped += self._on_trial_stopped
-        evt.task_stopped += self._on_task_stopped
-        evt.task_exited += self._on_task_exited
-        evt.hardware_test_started += self._on_hardware_test_started
-        evt.hardware_test_stopped += self._on_hardware_test_stopped
-        #
         cams_evt = core.cams_frontend.events
-        cams_evt.cameras_configured += self._on_cams_configured
-        cams_evt.selected_cams_updated += self._on_selected_cams_updated
+        return (
+            (evt.task_configured, self._on_task_configured),
+            (evt.task_launched, self._on_task_launched),
+            (evt.task_started, self._on_task_started),
+            (evt.trial_started, self._on_trial_started),
+            (evt.trial_stopped, self._on_trial_stopped),
+            (evt.task_stopped, self._on_task_stopped),
+            (evt.task_exited, self._on_task_exited),
+            (evt.hardware_test_started, self._on_hardware_test_started),
+            (evt.hardware_test_stopped, self._on_hardware_test_stopped),
+        ) + (
+            (cams_evt.cameras_configured, self._on_cams_configured),
+            (cams_evt.selected_cams_updated, self._on_selected_cams_updated),
+        )
+
+    def register_core(self, core: RcpCore) -> None:
+        register_events_callbacks(self._events_callbacks(core))
+        self.ui.labjack_widget.register_core(core)
+
+    def unregister_core(self, core: RcpCore):
+        self.ui.labjack_widget.unregister_core(core)
+        unregister_events_callbacks(self._events_callbacks(core))
 
     def _start_stop_task(self):
         if self.ui.start_task_button.isChecked():

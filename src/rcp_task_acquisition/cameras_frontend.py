@@ -243,7 +243,7 @@ class CamerasFrontend:
             else:
                 logger.debug("%s: init response: %s", cam.name, res)
 
-    def deinitThreads(self) -> None:
+    def _deinitThreads(self) -> None:
         logger.verbose("deinitThreads started")
         errors = {}
         for cam in self._cam_by_idx:
@@ -321,7 +321,7 @@ class CamerasFrontend:
         #     im.set_data(np.zeros(cam_s.shape, dtype="ubyte"))
         #     self.cam_crop.croprec[ndx].set_alpha(0)
 
-        self.deinitThreads()
+        self._deinitThreads()
 
     def live_start(self) -> None:
         self.camaq.value = 1
