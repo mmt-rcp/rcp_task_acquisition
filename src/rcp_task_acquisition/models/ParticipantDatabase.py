@@ -88,29 +88,20 @@ class ParticipantDatabase:
         diagnosis: str,
     ):
         assert self.connection is not None
-        insert_or_update = """
+        query = """
         INSERT INTO Participants (
             ParticipantId,
             FirstName,
             LastName,
             Age,
             Diagnosis
-        ) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (ParticipantId) DO 
-        UPDATE SET
-            FirstName = ?,
-            LastName = ?,
-            Age = ?,
-            Diagnosis = ?
-        WHERE ParticipantId = ? 
+        ) VALUES (?, ?, ?, ?, ?) 
         """
         s_age = str(age)  # given current db have been created with VARCHAR age
         args = (participant_id, first_name, last_name, s_age, diagnosis)
-        args2 = args[1:] + args[:1]  # put participant_id last
-        all_args = args + args2
 
         try:
-            self.cursor.execute(insert_or_update, all_args)
+            self.cursor.execute(query, args)
             self.connection.commit()
             logger.debug("successfully added row to DB")
             return True, participant_id
