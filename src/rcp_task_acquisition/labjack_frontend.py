@@ -21,13 +21,13 @@ logger = get_logger(__name__)
 
 
 class StreamUpdatedEvent(EventHandler):
-    def __call__(self, streams: list[str]):
-        """When LabJack "streams" are updated"""
+    def __call__(self, options: list[str], selections: list[str]):
+        """When LabJack streams option and selection are updated"""
 
 
 class LabJackEvents(ObservableObject):
     proc_started: EventHandler[Callable[[], None]]
-    streams_updated: StreamUpdatedEvent
+    choice_streams_updated: StreamUpdatedEvent
     proc_stopped: EventHandler[Callable[[], None]]
 
 
@@ -47,7 +47,7 @@ class LabJackFrontend:
         #
         self.constants: list[str] = []
         self.constant_index: list[int] = []
-        self.hardware: list[str] = []  # names of hardware
+        self.hardware: list[str] = []  # names of hardware currently streamed
         self.labjack_list: list[str] = []  # corresponding labjack pin name
         self.voltage_ranges: tuple[tuple[float, float], ...] = ()
         #
@@ -68,6 +68,7 @@ class LabJackFrontend:
             mp.Value(ctypes.c_int, -1),
             mp.Value(ctypes.c_int, -1),
         )
+        self._hardware_indices_name = [""] * len(self.hardware_indices)
         self.labjack_is_csv = mp.Value(ctypes.c_bool, False)
         self.stream_started = mp.Event()
         self.labjack_is_finished = mp.Value(ctypes.c_bool, True)
@@ -133,7 +134,6 @@ class LabJackFrontend:
         lj_pins = []
         for index, constant in enumerate(constants.PLOT_CONSTANTS):
             hardware_index = self.hardware.index(constant)
-            # self.constants.append(self.labjack_list[hardware_index])
             cfg = hard[constant]
             lj_pins.append(cfg.labjack_input)
             self.constants.append(constant)
@@ -178,31 +178,26 @@ class LabJackFrontend:
         )
         self.inputs_list = (self.analog_list, self.digital_list, self.extended_list)
         #
-        self.update_streams(hard.keys_as_str())
-        #
+        defaults = []
+        for default in constants.DEFAULTS:
+            if default in hard:
+                defaults.append(default)
+        for idx, hard_idc in enumerate(self.hardware_indices):
+            hard_idc.value = -1 if idx >= len(defaults) else self.hardware.index(defaults[idx])
+        self.events.choice_streams_updated(self.hardware, defaults)
 
-    def update_streams(self, streams: list[str]):
-        options = self._hard_cfg.keys_as_str()
-        # options.insert(0, "")
-        hard_idx = 0
-        for stream in streams:
-            if hard_idx >= len(self.hardware_indices):
-                # logger.debug("Got extra stream names than what we support: %s", streams)
-                break
-            if stream == "":
-                continue
+    def update_selected_streams(self, streams: list[str]):
+        options = self.hardware
+        selections = []
+        for stream, hard_idc in zip(streams, self.hardware_indices):
             try:
                 option_idx = options.index(stream)
+                selections.append(stream)
             except ValueError:
-                logger.warning("unknown stream name: %r ; allowed=%s", stream, options)
-                continue
-            self.hardware_indices[hard_idx].value = option_idx
-            hard_idx += 1
-        #
-        for ind in self.hardware_indices[hard_idx:]:
-            ind.value = -1
-        #
-        self.events.streams_updated(streams)
+                selections.append("")
+                option_idx = -1
+            hard_idc.value = option_idx
+        self.events.choice_streams_updated(options, selections)
 
     def start_labjack(self) -> bool:
         self.set_array_value(np.nan)

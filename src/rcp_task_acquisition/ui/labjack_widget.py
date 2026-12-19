@@ -5,8 +5,7 @@ from PySide6 import QtWidgets, QtCore
 from .helpers import call_on_gui, signals_blocked
 from .labjack_stream_widget import LabJackStreamWidget
 from .ui_labjack_widget import Ui_Form
-from ..core import RcpCore
-from ..utils import config, constants
+from ..core import RcpCore, CoreState
 from ..utils.logger import get_logger
 from ..utils.observable_object import unregister_events_callbacks, register_events_callbacks
 
@@ -17,10 +16,6 @@ class LabJackWidget(QtWidgets.QWidget):
     def __init__(self, parent: QtWidgets.QWidget | None = None):
         super().__init__(parent)
         self._core: RcpCore | None = None
-        self._current_hard = config.HardwareDictConfig()
-        self._hard_name_by_idx: dict[int, str] = {}
-        self.default_index: list[int] = []
-        self.hardware: list[str] = []
         ui = self.ui = Ui_Form()
         ui.setupUi(self)
         self._labjack_combos = (
@@ -30,9 +25,17 @@ class LabJackWidget(QtWidgets.QWidget):
         )
         for combo in self._labjack_combos:
             combo.currentIndexChanged.connect(self._on_lj_combo_change)
+        ui.labjack_stream_button.toggled.connect(self._on_labjack_stream_toggle)
         timer = self._timer = QtCore.QTimer(self)
         timer.timeout.connect(self._on_timer_refresh)
         timer.setInterval(200)
+
+    @property
+    def core(self) -> RcpCore:
+        core = self._core
+        if core is None:
+            raise RuntimeError("not configured")
+        return core
 
     def _events_callbacks(self, core: RcpCore):
         events = core.events
@@ -40,8 +43,9 @@ class LabJackWidget(QtWidgets.QWidget):
         return (
             (events.hardware_test_started, self._on_hardware_test_started),
             (events.task_started, self._on_task_started),
+            (events.task_stopped, self._on_task_stopped),
         ) + (
-            (labjack_events.streams_updated, self._on_streams_updated),
+            (labjack_events.choice_streams_updated, self._on_choice_streams_updated),
             (labjack_events.proc_started, self._on_lj_started),
             (labjack_events.proc_stopped, self._on_lj_stopped),
         )
@@ -55,6 +59,8 @@ class LabJackWidget(QtWidgets.QWidget):
 
     def unregister_core(self, core: RcpCore):
         unregister_events_callbacks(self._events_callbacks(core))
+        if core is self._core:
+            self._core = None
 
     @call_on_gui
     def _on_hardware_test_started(self):
@@ -62,112 +68,95 @@ class LabJackWidget(QtWidgets.QWidget):
 
     @call_on_gui
     def _on_task_started(self, task_code: str):
+        self.ui.labjack_stream_button.setEnabled(False)
         self.plot_labjack_values()
 
     @call_on_gui
-    def _on_streams_updated(self, streams: list[str]):
-        ui = self.ui
-        for idx, stream in enumerate(streams):
-            ui.labjack_panel.update_label(idx, stream)
-        ui.labjack_panel.hardware = streams
+    def _on_task_stopped(self):
+        if self.core.hardware_test_running:
+            pass
+        else:
+            self.ui.labjack_stream_button.setEnabled(True)
+
+    @call_on_gui
+    def _on_choice_streams_updated(self, options: list[str], selections: list[str]):
+        for combo in self._labjack_combos:
+            with signals_blocked(combo):
+                combo.clear()
+                if "" not in options:
+                    combo.addItem("")
+                combo.setCurrentText("")
+                combo.addItems(options)
+        for idx, (combo, sel) in enumerate(zip(self._labjack_combos, selections)):
+            with signals_blocked(combo):
+                combo.setCurrentText(sel)
+        all_labels = self.core.labjack.constants + selections
+        self.ui.labjack_panel.update_all_labels(all_labels)
 
     @call_on_gui
     def _on_lj_started(self):
-        self.plot_labjack_values()
+        self.ui.labjack_stream_button.setText("Stop Stream")
+        core = self.core
+        if core.hardware_test_running or core.state not in {
+            CoreState.IDLE,
+            CoreState.TASK_LAUNCHED,
+        }:
+            self.ui.labjack_stream_button.setEnabled(False)
+        # self.plot_labjack_values()
         self._timer.start()
 
     @call_on_gui
     def _on_lj_stopped(self):
+        self.ui.labjack_stream_button.setText("Stream LabJack")
+        if self.core.state in {CoreState.IDLE, CoreState.TASK_LAUNCHED}:
+            self.ui.labjack_stream_button.setEnabled(True)
         self._timer.stop()
 
-    @property
-    def core(self) -> RcpCore:
-        core = self._core
-        if core is None:
-            raise RuntimeError("not configured")
-        return core
-
     def _on_lj_combo_change(self, index):
-        self.core.labjack.update_streams([choice.currentText() for choice in self._labjack_combos])
+        self.core.labjack.update_selected_streams(
+            [choice.currentText() for choice in self._labjack_combos]
+        )
 
-    def update_graph(self, hard: config.HardwareDictConfig):
-        ui = self.ui
-        choices = self._labjack_combos
-        self._current_hard = hard
-        self._hard_name_by_idx = {idx: name for idx, name in enumerate(hard)}
-        self.default_index = []
-        options: list[str] = hard.keys_as_str()
-        logger.verbose("updating graph to %s", options)
-        options.insert(0, "")
-        for default in constants.DEFAULTS:
-            try:
-                item_idx = options.index(default)
-            except ValueError:
-                pass
-            else:
-                self.default_index.append(item_idx)
-        # set text choices:
-        for choice in choices:
-            with signals_blocked(choice):
-                choice.clear()
-                choice.addItems(options)
-        # set defaults
-        choice_idx = 0
-        for option_idx in self.default_index:
-            if choice_idx >= len(choices):
-                break
-            choice = choices[choice_idx]
-            with signals_blocked(choice):
-                choice.setCurrentIndex(option_idx)
-            ui.labjack_panel.update_label(choice_idx, options[option_idx])
-            choice_idx += 1
-
-        for choice in choices[choice_idx:]:
-            # if choice_idx >= len(options):
-            #     break
-            with signals_blocked(choice):
-                choice.setCurrentIndex(choice_idx)  # options[choice_idx])
-            ui.labjack_panel.update_label(choice_idx, options[choice_idx])
-            choice_idx += 1
+    def _on_labjack_stream_toggle(self):
+        toggled = self.ui.labjack_stream_button.isChecked()
+        labjack = self.core.labjack
+        if toggled:
+            labjack.start_labjack()
+        else:
+            labjack.stop_labjack()
 
     def _on_timer_refresh(self) -> None:
         self.core.update_labjack_stream()
         self.plot_labjack_values()
 
-    def plot_labjack_values(self) -> None:
+    def plot_labjack_values(self, y_plot_points: np.ndarray | None = None) -> None:
         arr_step = 0
-        # if self.handshake.value == 1:
-        y_plot_points = self.core.labjack.array_view
-        # else:
-        #     return
-        # ser_dev = self._serial_dev
-        #     self.serial_state += 1
-        #     if self.serial_state > 0:
-        #         self._serial_dev = None
-        #         ser_dev.write(self.msg)
-        #         time.sleep(2)
-        #         ser_dev.write("A")
+        if y_plot_points is None:
+            y_plot_points = self.core.labjack.array_view
+        y_plot_points: np.ndarray
 
         core = self.core
         ljm = core.labjack
         arr_length = ljm.array_length
         lj_panel: LabJackStreamWidget = self.ui.labjack_panel
+        nans = np.ndarray(shape=(arr_length,), dtype=np.float64)
+        nans[:] = np.nan
         for index, idc in enumerate(ljm.hardware_indices):
-            name = self._hard_name_by_idx[index]
-            cfg = self._current_hard[name]
+            hw_idx = idc.value
+            vals = nans if hw_idx < 0 else y_plot_points[arr_step : arr_step + arr_length]
+            name = ljm.hardware[hw_idx]
+            cfg = core.task_run_ctx.hardware[name]
             lj_panel.update_yaxis(
-                y_plot_points[arr_step : arr_step + arr_length],
+                vals,
                 index,
                 *cfg.voltage_range,
             )
             arr_step += arr_length
 
         for index, name in enumerate(ljm.constants):
-            cfg = self._current_hard[name]
-            vals = y_plot_points[arr_step : arr_step + arr_length]
-            # logger.debug("constant %s: %s -> %s", index, name, vals)
+            cfg = core.task_run_ctx.hardware[name]
             lj_panel.update_constants(
-                vals,
+                y_plot_points[arr_step : arr_step + arr_length],
                 index,
                 *cfg.voltage_range,
             )

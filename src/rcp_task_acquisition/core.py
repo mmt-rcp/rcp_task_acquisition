@@ -267,6 +267,10 @@ class RcpCore:
     def task_code(self) -> str:
         return self._selected_task_code
 
+    @property
+    def task_run_ctx(self) -> RcpTaskContext:
+        return self._task_run_ctx
+
     @put_to_algo
     def launch_task(self, *, callback: OkCallback = void_ok_callback) -> None:
         try:
@@ -326,7 +330,7 @@ class RcpCore:
         self._labjack.set_array_value(np.nan)
         with err_catcher:
             self._labjack.update_hardware(cams_cfg, task_hard_cfg)
-            self._labjack.update_streams(task_hard_cfg.keys_as_str())
+            # self._labjack.update_streams(task_hard_cfg.keys_as_str())
         with err_catcher:
             self._cams_front.setup(
                 cams_cfg, user_cfg.cam_config.is_unconnected, self.main_framerate
@@ -409,7 +413,7 @@ class RcpCore:
         self.ensure_state(CoreState.TASK_TRIAL_RUNNING)
         self._serial_dev.end_streaming()
         self._cams_front.stopAq()
-        self._labjack.stop_labjack()
+        # self._labjack.stop_labjack()
         self._state = CoreState.TASK_RUNNING
         logger.info("stopped trial")
         self.events.trial_stopped()
@@ -481,7 +485,8 @@ class RcpCore:
         logger.info("stopping hardware test")
         self._stimulus_frontend.stop_hardware_test()
         self._serial_dev.end_streaming()
-        self._labjack.stop_labjack()
+        if self._state in {CoreState.IDLE, CoreState.TASK_LAUNCHED}:
+            self._labjack.stop_labjack()
         self._cams_front.stopAq()
         # self._serial_dev.close()  keeping connected
         self.hardware_test_running = False

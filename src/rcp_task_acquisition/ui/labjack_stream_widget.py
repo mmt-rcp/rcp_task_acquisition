@@ -3,6 +3,7 @@ from PySide6 import QtWidgets
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
+from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 
 from rcp_task_acquisition.utils import config, constants
@@ -21,13 +22,13 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         self.x_size = PLOT_LENGTH
         self.lines: list[Line2D] = []
         self.constants: list[Line2D] = []
+        self._legend: Legend | None = None
         self.legend_lines: list[Line2D] = []
         self.legend_labels: list[str] = []
         self.test_legend_lines: list[Line2D] = []
         self.test_lines: list[Line2D] = []
         self.test_focus: Line2D | None = None
         self.test_legend_labels: list[str] = []
-        self.hardware: list[str] = []
         self.hardware_indices: list[int] = [-1] * 3
         #
         self.white_space = 5
@@ -131,7 +132,10 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         self.canvas.draw_idle()
 
     def _apply_legend(self):
-        self.axes.legend(
+        prev = self._legend
+        if prev is not None:
+            prev.remove()
+        legend = self.axes.legend(
             self.legend_lines,
             self.legend_labels,
             loc="upper left",
@@ -146,6 +150,8 @@ class LabJackStreamWidget(QtWidgets.QWidget):
             edgecolor=(0.9, 0.9, 0.9),
             facecolor=(0.9, 0.9, 0.9),
         )
+        self._legend = legend
+        return legend
 
     def _create_plot(self) -> None:
         axes = self.axes
@@ -204,13 +210,14 @@ class LabJackStreamWidget(QtWidgets.QWidget):
             # line_weight+=0.5
             self.constants.append(plot)
 
-    def update_label(self, index: int, new_label: str) -> None:
-        lbl_idx = index + len(self.constants)
-        if lbl_idx >= len(self.legend_labels):
-            return
-        self.legend_labels[index + len(self.constants)] = new_label
+    def update_all_labels(self, labels: list[str]):
+        logger.debug("updating all labels %s -> %s", self.legend_labels, labels)
+        for idx, label in enumerate(labels):
+            if idx >= len(self.legend_labels):
+                logger.warning("update_streams: received more labels than available legend")
+                break
+            self.legend_labels[idx] = label
         self._apply_legend()
-        self.draw()
 
     def _reset_legends_plots(self):
         for plot in self.lines:
@@ -229,15 +236,15 @@ class LabJackStreamWidget(QtWidgets.QWidget):
     def update_cam_names(self, arr_size: int, cam_names: list[str]) -> None:
         self._reset_legends_plots()
 
-        for cam in range(len(cam_names)):
+        for name in cam_names:
             x_coords = np.linspace(0, self.x_size, num=arr_size)
             y_coords = list(np.full(arr_size, np.nan))
             (plot,) = self.axes.plot(
-                x_coords, y_coords, lw=1, color=COLORS[self.color_index], label=f"_{cam_names[cam]}"
+                x_coords, y_coords, lw=1, color=COLORS[self.color_index], label=f"_{name}"
             )
 
             self.test_legend_lines.append(Line2D([], [], lw=1, color=COLORS[self.color_index]))
-            self.test_legend_labels.append(cam_names[cam])
+            self.test_legend_labels.append(name)
             self.test_lines.append(plot)
             self.color_index += 1
         (plot,) = self.axes.plot(

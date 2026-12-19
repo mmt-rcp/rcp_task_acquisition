@@ -6,6 +6,8 @@ from rcp_task_acquisition.utils.config import CamerasDictConfig, HardwareDictCon
 
 @dataclasses.dataclass(kw_only=True)
 class RcpTaskContext:
+    """Task run context"""
+
     task_code: str = ""
     session: int = 0
     trial: int = 0
