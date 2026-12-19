@@ -99,15 +99,17 @@ class ParticipantDatabase:
         """
         s_age = str(age)  # given current db have been created with VARCHAR age
         args = (participant_id, first_name, last_name, s_age, diagnosis)
-
         try:
             self.cursor.execute(query, args)
             self.connection.commit()
-            logger.debug("successfully added row to DB")
-            return True, participant_id
+        except sqlite3.IntegrityError as err:
+            logger.verbose("Duplicate id: patient_id=%s ; %s", participant_id, err)
+            return False, ""
         except Exception as err:
             logger.error("error adding to db: %s", err)
-            return False, ""
+            raise err from None
+        logger.debug("successfully added patient to DB. id=%s", participant_id)
+        return True, participant_id
 
     def update_patient(self, patient: Participant) -> None:
         assert self.connection is not None
