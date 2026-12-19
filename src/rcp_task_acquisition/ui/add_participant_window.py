@@ -27,9 +27,8 @@ class AddParticipantWindow(QtWidgets.QMainWindow):
         elif not age.isnumeric():
             err = "Age must be a positive integer"
         if err is not None:
-            QtWidgets.QMessageBox.warning(self, "Error", "Patient Data empty")
+            QtWidgets.QMessageBox.warning(self, "Error", err)
             return
-        self.hide()
         patient = Participant(
             id=patient_id,
             last_name=last_name,
@@ -37,7 +36,12 @@ class AddParticipantWindow(QtWidgets.QMainWindow):
             age=int(age),
             diagnosis=diagnosis,
         )
-        self._core.add_patient(patient, select=True, save_db=True)
+        try:
+            self._core.add_patient(patient, select=True, save_db=True)
+        except Exception as err:
+            QtWidgets.QMessageBox.warning(self, "Error", f"Could not add patient: {err}")
+            return
+        self.hide()
 
     def clear_content(self) -> Self:
         ui = self.ui
