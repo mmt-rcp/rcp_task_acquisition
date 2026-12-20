@@ -1,2 +1,0 @@
-class StimulusBase:
-    pass

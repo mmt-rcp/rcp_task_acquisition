@@ -1,4 +1,4 @@
-from typing import Generic, TypeVar, Generator
+from typing import Generic, TypeVar, Generator, Any
 
 from PySide6 import QtWidgets
 
@@ -75,6 +75,9 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
         for child in self._trial_started_disabled_items:
             child.setEnabled(True)
         self._trial_started_disabled_items.clear()
+
+    def get_state(self) -> dict[str, Any]:
+        """The task trial state as a dict."""
 
 
 def get_task_widget_class(task_code) -> type[TaskTrialWidget]:

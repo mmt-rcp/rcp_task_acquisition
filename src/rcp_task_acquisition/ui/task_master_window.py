@@ -215,7 +215,13 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         toggled = self._task_widget.ui.begin_stop_trial_button.isChecked()
         self.setEnabled(False)  # nb: must better be before start/stop trial calls()
         if toggled:
-            self._core.start_trial()
+
+            @call_on_gui
+            def cb(error):
+                self.setEnabled(True)
+
+            task_state = self._task_widget.get_state()
+            self._core.start_trial(task_state, callback=cb)
         else:
             self._core.stop_trial()
 

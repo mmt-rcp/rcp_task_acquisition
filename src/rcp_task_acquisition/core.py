@@ -1,12 +1,14 @@
-import ctypes
 import datetime
 import enum
+import functools
 import importlib
 import multiprocessing as mp
+import queue
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, ParamSpec, TypeVar, Generic, Concatenate
 
 import math
 
@@ -18,6 +20,7 @@ from rcp_task_acquisition.labjack_frontend import LabJackFrontend
 from rcp_task_acquisition.models.ParticipantDatabase import ParticipantDatabase
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
+from rcp_task_acquisition.shared import RcpSharedState
 from rcp_task_acquisition.stimulus_frontend import StimulusFrontend
 
 from rcp_task_acquisition.task_context import RcpTaskContext
@@ -81,9 +84,32 @@ class CoreState(str, enum.Enum):
     TASK_LAUNCHED = "task_launched"
     TASK_RUNNING = "task_running"
     TASK_TRIAL_RUNNING = "task_trial_running"
+    EXIT = "exit"
 
 
 err_catcher = ExceptionCatcher(logger=logger)
+
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
+def perform_with_callback[**P, R](
+    func: Callable[P, None],
+):  # -> Callable[Concatenate[("callback", OkCallback), P], None]:
+    @functools.wraps(func)
+    def wrapped(
+        self: "RcpCore", *args: P.args, callback: OkCallback = void_ok_callback, **kwargs: P.kwargs
+    ) -> None:
+        try:
+            func(self, *args, **kwargs)
+        except BaseException as err:
+            logger.exception("%s failed: %s", func.__name__, err)
+            callback(err)
+        else:
+            callback(None)
+
+    return wrapped
 
 
 class RcpCore:
@@ -100,26 +126,22 @@ class RcpCore:
         self._available_serials: list[str] = []
         self.main_framerate = 0
         #
-        self.button_pressed = mp.Value(ctypes.c_bool, False)
-        self.press_count = mp.Value(ctypes.c_int, 0)
+        self._message_queue = mp.Queue(maxsize=32)
+        self._message_handler_thread = threading.Thread(target=self._handle_message_queue)
         #
-        self.grasp_ready = (
-            mp.Value(ctypes.c_bool, False),
-            mp.Value(ctypes.c_float, 0),
-        )
-        self.grasp_count = mp.Value(ctypes.c_int, 0)
+        shared = self._shared_state = RcpSharedState()
         #
         self._serial_dev = SerialDevice()
         self._lj_msg = None
         self._labjack = LabJackFrontend(
             constants.PLOT_LENGTH,  # todo: pass length from config
-            button_pressed=self.button_pressed,
-            press_count=self.press_count,
-            grasp_ready=self.grasp_ready,
+            button_pressed=shared.button_pressed,
+            press_count=shared.press_count,
+            grasp_ready=shared.grasp_ready,
         )
         self._cams_front = CamerasFrontend(rcp_context=rcp_context)
         self._task_run_ctx = RcpTaskContext()
-        self._stimulus_frontend = StimulusFrontend()
+        self._stimulus_frontend = StimulusFrontend(shared)
         self._stimulus_frontend.start()
         self.session_count = 0
         self.trial_count = 0
@@ -127,6 +149,15 @@ class RcpCore:
         self.sess_dir = Path()
         self.path_base = ""
         self.metapath = Path()
+
+    def _handle_message_queue(self):
+        while True:
+            try:
+                raw = self._message_queue.get(timeout=1)
+            except queue.Empty:
+                continue
+            logger.debug("received message: %s", raw)
+            # TODO
 
     @property
     def context(self) -> RcpRunContext:
@@ -272,16 +303,8 @@ class RcpCore:
         return self._task_run_ctx
 
     @put_to_algo
+    @perform_with_callback
     def launch_task(self, *, callback: OkCallback = void_ok_callback) -> None:
-        try:
-            self._launch_task()
-        except BaseException as err:
-            logger.exception("error launching task: %s", err)
-            callback(err)
-        else:
-            callback(None)
-
-    def _launch_task(self) -> None:
         task_code = self._selected_task_code
         self.ensure_state(CoreState.IDLE)
         patient = self._selected_patient
@@ -338,12 +361,14 @@ class RcpCore:
             self._cams_front.initialize()
         #
         self._prepare_session(patient, task_class_config)
+        self._stimulus_frontend.set_task(task_code)
         #
         self.events.task_launched(task_code)
         self.events.task_configured(cams_cfg, task_hard_cfg)
 
     @put_to_algo
-    def start_task(self) -> None:
+    @perform_with_callback
+    def start_task(self, *, callback: OkCallback = void_ok_callback) -> None:
         selected = self._selected_task_code
         if selected is None:
             raise ValueError("selected task not set")
@@ -351,6 +376,7 @@ class RcpCore:
         self._serial_dev.init_serial()
         self._start_labjack()
         self._state = CoreState.TASK_RUNNING
+        self._stimulus_frontend.initialize_task()
         logger.info("started task: %s", selected)
         self.trial_count = 0
         self.events.task_started(selected)
@@ -392,7 +418,8 @@ class RcpCore:
         logger.notice("prepared new metapath: %s", self.metapath)
 
     @put_to_algo
-    def start_trial(self) -> None:
+    @perform_with_callback
+    def start_trial(self, task_state, *, callback: OkCallback = void_ok_callback) -> None:
         self.ensure_state(CoreState.TASK_RUNNING)
         self.ensure_hardware_running(False)
         self.metapath.parent.mkdir(parents=True, exist_ok=True)
@@ -405,6 +432,7 @@ class RcpCore:
             )
             self._serial_dev.begin_streaming(self.session_count, self.trial_count)
         self._state = CoreState.TASK_TRIAL_RUNNING
+        self._stimulus_frontend.start_trial(task_state)
         logger.info("started trial")
         self.events.trial_started()
 
@@ -414,6 +442,7 @@ class RcpCore:
         self._serial_dev.end_streaming()
         self._cams_front.stopAq()
         # self._labjack.stop_labjack()
+        self._stimulus_frontend.stop_trial()
         self._state = CoreState.TASK_RUNNING
         logger.info("stopped trial")
         self.events.trial_stopped()

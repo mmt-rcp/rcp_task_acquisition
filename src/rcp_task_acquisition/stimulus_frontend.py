@@ -1,22 +1,33 @@
+import functools
+import multiprocessing
+import importlib
 import queue
 import sys
 import threading
 import time
-from typing import Callable
+from typing import Callable, Any
 
 from PySide6 import QtWidgets, QtGui, QtCore
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QPointF
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QGraphicsRectItem
 
 import pyqtgraph as pg
+from pyqtgraph import ViewBox
+from pyqtgraph import PlotItem
 
 from rcp_task_acquisition.algo import Algo, put_to_algo
+from rcp_task_acquisition.shared import RcpSharedState
+from rcp_task_acquisition.sound import play_wave
 from rcp_task_acquisition.ui.helpers import call_on_gui
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithCommands
 
-
 logger = get_logger(__name__)
+
+
+def get_stimulus_task_class(task_code) -> type["StimulusBase"]:
+    task_mod = importlib.import_module(f"rcp_task_acquisition.stimulus.{task_code}")
+    return task_mod.StimulusTask
 
 
 class StimulusWindow(QWidget):
@@ -29,14 +40,26 @@ class StimulusWindow(QWidget):
         layout.setSpacing(0)
 
         # 2. Create GraphicsLayoutWidget with a solid black background and zero padding
-        self.graphics_layout = pg.GraphicsLayoutWidget()
-        self.graphics_layout.setBackground("#000000")
-        self.graphics_layout.ci.layout.setContentsMargins(0, 0, 0, 0)
-        self.graphics_layout.ci.layout.setSpacing(0)
-        layout.addWidget(self.graphics_layout)
+        graphics_layout = self.graphics_layout = pg.GraphicsLayoutWidget()
+        graphics_layout.setBackground("#000000")
+        graphics_layout.ci.layout.setContentsMargins(0, 0, 0, 0)
+        graphics_layout.ci.layout.setSpacing(0)
+        layout.addWidget(graphics_layout)
 
         # 3. Add a PlotItem with zero padding and disable user interaction
-        self.plot = self.graphics_layout.addPlot()
+        self.plot: PlotItem = graphics_layout.addPlot()
+        # Use addViewBox() for an axes-free image, or addPlot() if you want axes
+        # self.view_box: ViewBox = graphics_layout.addViewBox(lockAspect=True, enableMenu=False)
+        # view_box = self.view_box
+        # view_box.setMouseEnabled(x=False, y=False)
+        # view_box.setDefaultPadding(0)
+        # view_box.invertY()
+        # view_box.setPos(QPointF(0, 0))
+
+        # Example 2D/RGB image array: (height, width) or (height, width, 3/4)
+        # image_data = np.zeros((200, 300, 3), dtype=np.uint8)
+        # image_data[40:140, 60:200] = [255, 255, 255]
+
         self.plot.setContentsMargins(0, 0, 0, 0)
         self.plot.vb.setDefaultPadding(0.0)
         self.plot.setMenuEnabled(False)
@@ -73,17 +96,58 @@ class StimulusWindow(QWidget):
         return square
 
 
+class StimulusBase:
+    want_play_start_sound: bool = True
+    start_beep_params = 440, 1.0, 44100  # frequency: float, duration: float, sample_rate
+    want_play_stop_sound: bool = True
+    stop_beep_params = 440, 1.0, 44100  # frequency: float, duration: float, sample_rate
+
+    def __init__(self, runner: "StimulusRunner"):
+        self._runner = runner
+        self._window = runner.window
+        self.log = get_logger(self.__class__.__module__)
+
+    def exec_trial(self) -> None:
+        """Main stimulus/trial action"""
+
+    def set_state(self, state: dict[str, Any]) -> None:
+        """Set the task trial state"""
+
+    def play_start_beep(self):
+        play_wave(*self.start_beep_params)
+
+    def play_stop_beep(self):
+        play_wave(*self.stop_beep_params)
+
+
 class StimulusRunner:
     hardware_test_patch_delay = 5
 
-    def __init__(self):
-        self.window = StimulusWindow()
-        self._stimulus = None
-        self.task_stop_requested = threading.Event()
-        self._actions_queue = queue.Queue(maxsize=4)
+    def __init__(self, app, window: StimulusWindow, shared: RcpSharedState) -> None:
+        self.window = window
+        self._shared = shared
+        self._app = app
+        self._trial_running = False
+        self._stimulus: StimulusBase | None = None
+        self.task_number = 0
+        self.trial_number = 0
+        self.task_code: str = ""
+        self.trial_stop_requested = threading.Event()
+        self._ui_actions_queue = queue.Queue(maxsize=8)
         self._exit_conditions = [
-            (lambda: self.task_stop_requested.is_set()),
+            self.trial_stop_requested.is_set,
         ]
+
+    @property
+    def shared(self) -> RcpSharedState:
+        return self._shared
+
+    @property
+    def stimulus(self) -> StimulusBase:
+        stim = self._stimulus
+        if stim is None:
+            raise RuntimeError("stimulus not set")
+        return stim
 
     def add_exit_condition(self, cond: Callable[[], bool]) -> None:
         self._exit_conditions.append(cond)
@@ -91,43 +155,56 @@ class StimulusRunner:
     def is_task_end_requested(self) -> bool:
         return any(cond() for cond in self._exit_conditions)
 
-    def sleep_check_task_end(self, delay: float):
+    def sleep_check_task_end(self, delay: float) -> bool:
+        """Return True if thread must exit current task/action"""
         p0 = time.perf_counter()
         p_end = p0 + delay
-        while not self.is_task_end_requested():
-            time.sleep(0.001)
+        is_ui = threading.current_thread() is threading.main_thread()
+        check_delay = 0.001
+        while True:
+            if is_ui:
+                self._check_ui_actions(timeout=check_delay)
+            else:
+                time.sleep(check_delay)
+            if self.is_task_end_requested():
+                break
             if time.perf_counter() > p_end:
                 return False
         return True
 
     def put_to_ui(self, action, *, timeout=0.1):
-        self._actions_queue.put(action, timeout=timeout)
+        if threading.current_thread() is threading.main_thread():
+            action()
+        else:
+            self._ui_actions_queue.put(action, timeout=timeout)
+
+    def _check_ui_actions(self, *, timeout=0.001):
+        try:
+            action = self._ui_actions_queue.get(timeout=timeout)
+        except queue.Empty:
+            pass
+        else:
+            if action is None:
+                # self._exit_conditions.append(lambda: False)
+                return
+            action()
+        self._app.processEvents()
 
     def run(self):
-
         app = QtGui.QGuiApplication.instance()
         if app is None:
             raise RuntimeError(f"app is None")
 
-        q_get = self._actions_queue.get
-
         p_after = time.perf_counter()
         while not self.is_task_end_requested():
             p_before = time.perf_counter()
-            try:
-                action = q_get(timeout=0 if p_after - p_before > 0.001 else 0.001)
-            except queue.Empty:
-                pass
-            else:
-                if action is None:
-                    break
-                action()
-            app.processEvents()
+            self._check_ui_actions(timeout=0 if p_after - p_before > 0.002 else 0.001)
             p_after = time.perf_counter()
 
-    @put_to_algo
-    def start_hardware_test(self):
-        self.task_stop_requested.clear()
+    def start_hardware_test(self) -> None:
+        if self._trial_running:
+            raise RuntimeError("refusing start hardware test when trial running")
+
         win = self.window
         logger.info("running hardware test")
         while not self.is_task_end_requested():
@@ -137,72 +214,148 @@ class StimulusRunner:
             self.put_to_ui(win.top_left_square.hide)
             if self.sleep_check_task_end(self.hardware_test_patch_delay):
                 break
-        self.task_stop_requested.clear()
+        self.trial_stop_requested.clear()
         self.put_to_ui(win.top_left_square.hide)
         logger.info("exiting hardware test")
+
+    def update_task(self, task_code) -> None:
+        self.task_code = task_code
+
+    def initialize_task(self) -> None:
+        task_cls = get_stimulus_task_class(self.task_code)
+        stim = task_cls(self)
+        self._stimulus = stim
+        logger.notice("initialized stimulus %s", task_cls)
+
+    def run_trial(self, state) -> None:
+        if self._trial_running:
+            raise RuntimeError("refusing run trial when trial running")
+        self.trial_number += 1
+        self._trial_running = True
+        stim = self.stimulus
+        stim.set_state(state)
+        logger.info("starting trial")
+        if stim.want_play_start_sound:
+            stim.play_start_beep()
+        plot = self.window.plot
+        save_err = None
+        try:
+            stim.exec_trial()
+        except Exception as err:
+            save_err = err
+            logger.exception("trial run error: %s", err)
+        finally:
+            logger.info("trial ended")
+
+            def finally_f():
+                self.window.top_left_square.hide()
+                for item in list(plot.items):  # need list
+                    logger.debug("removing plot item: %s", item)
+                    plot.removeItem(item)
+                if stim.want_play_stop_sound:
+                    stim.play_stop_beep()
+
+            self.put_to_ui(finally_f)
+            self._trial_running = False
+        interrupted = self.is_task_end_requested()
+        if not interrupted:
+            ...
 
 
 is_cmd = ProcessWithCommands.relay_to
 
 
+def relay_to_ui(func):
+    @functools.wraps(func)
+    def wrapper(self: "StimulusFrontend", *args, **kwargs):
+        self._runner.put_to_ui(lambda: func(self, *args, **kwargs))
+
+    return wrapper
+
+
 class StimulusFrontend(ProcessWithCommands):
     _runner: StimulusRunner
 
+    def __init__(
+        self,
+        shared: RcpSharedState,
+    ):
+        self._shared = shared
+        super().__init__()
+
     def run(self) -> None:
         app = QApplication(sys.argv)
-        # gui_app = QtGui.QGuiApplication()
         algo = Algo()
         algo.start_algo_thread()
+        window = StimulusWindow()
+        runner = self._runner = StimulusRunner(app, window, self._shared)
+        runner.add_exit_condition(lambda: self._exit_requested)
+        #
         screens = sorted(app.screens(), key=lambda s: s.size().width(), reverse=True)
         patient_screen = screens[0]
-        runner = self._runner = StimulusRunner()
-        win = runner.window
-        win.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
-        win.setScreen(patient_screen)
+        window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+        window.setScreen(patient_screen)
         geo = patient_screen.availableGeometry()
-        win.setGeometry(geo)
-        win.showFullScreen()
+        window.setGeometry(geo)
+        window.showFullScreen()
         logger.info("running stimulus frontend: geo=%s", geo)
         if len(screens) <= 1:
-            win.hide()
+            window.hide()
 
         while not self._exit_requested:
             runner.run()
+
+        algo.stop_algo_thread()
         logger.debug("exiting stimulus frontend")
 
+    @property
+    def window(self):
+        return self._runner.window
+
     @is_cmd
-    @call_on_gui
+    @relay_to_ui
     def hide(self):
-        self._runner.window.hide()
+        self.window.hide()
 
     @is_cmd
-    @call_on_gui
+    @relay_to_ui
     def show(self):
-        self._runner.window.show()
+        self.window.show()
 
     @is_cmd
+    @relay_to_ui
     def start_hardware_test(self):
         self._runner.start_hardware_test()
 
     @is_cmd
     def stop_hardware_test(self):
-        before = self._runner.task_stop_requested.is_set()
-        self._runner.task_stop_requested.set()
-        after = self._runner.task_stop_requested.is_set()
-        logger.debug("before=%s, after=%s", before, after)
+        self._runner.trial_stop_requested.set()
 
     @is_cmd
-    def set_task(self, task_code: str): ...
+    def set_task(self, task_code: str):
+        self._runner.update_task(task_code)
 
     @is_cmd
-    def stop_task(self):
-        self._runner.task_stop_requested.set()
+    def initialize_task(self):
+        self._runner.initialize_task()
+
+    @is_cmd
+    @put_to_algo
+    def start_trial(self, state) -> None:
+        try:
+            self._runner.run_trial(state)
+        finally:
+            self._runner.trial_stop_requested.clear()
+
+    @is_cmd
+    def stop_trial(self):
+        self._runner.trial_stop_requested.set()
 
 
 def main():
     app = QtGui.QGuiApplication.instance()
     if app is None:
-        app = QtGui.QGuiApplication(sys.argv)
+        app = QtWidgets.QApplication(sys.argv)
     screens = sorted(app.screens(), key=lambda s: s.size().width(), reverse=True)
     patient_screen = screens[0]
     window = StimulusWindow()

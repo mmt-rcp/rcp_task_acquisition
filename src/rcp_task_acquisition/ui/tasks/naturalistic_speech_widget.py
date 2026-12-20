@@ -1,3 +1,5 @@
+from typing import Any
+
 from PySide6 import QtWidgets, QtGui
 
 from rcp_task_acquisition.core import RcpCore
@@ -18,21 +20,31 @@ class NaturalisticSpeechWidget(TaskTrialWidget[Ui_naturalistic_speech_widget]):
         ui = self.trial_ui
         combo = ui.images_combo
         for path in constants.IMAGE_PATHS:
-            combo.addItem(path.name, userData=path)
+            combo.addItem(path.name, userData=(True, path))
+        #
+        for non_img in constants.NON_IMAGE_TASKS:
+            combo.addItem(non_img, userData=(False, non_img))
         combo.setCurrentIndex(0)
         combo.currentIndexChanged.connect(self._on_image_selected)
         self._on_image_selected()
 
     def _on_image_selected(self):
         ui = self.trial_ui
-        img_path = ui.images_combo.currentData()
-        pixmap = QtGui.QPixmap(img_path)
+        is_img, img_path = ui.images_combo.currentData()
+        if is_img:
+            pixmap = QtGui.QPixmap(img_path)
+        else:
+            pixmap = QtGui.QPixmap(100, 100)
+            pixmap.fill(QtGui.Qt.GlobalColor.black)
         ui.image_label.setPixmap(pixmap.scaled(250, 150))
         self.update()
 
-    def on_trial_started(self):
-        super().on_trial_started()
-        print("boo")
+    def get_state(self) -> dict[str, Any]:
+        is_img, photo = self.trial_ui.images_combo.currentData()
+        return {
+            "is_img": is_img,
+            "photo": photo,
+        }
 
 
 Widget = NaturalisticSpeechWidget

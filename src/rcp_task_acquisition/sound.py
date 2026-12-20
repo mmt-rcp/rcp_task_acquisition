@@ -2,7 +2,7 @@ import numpy as np
 import sounddevice as sd
 
 
-def play_wave(sample_rate, duration, frequency, volume=1.0):
+def play_wave(frequency: float, duration: float, sample_rate: float, volume: float = 0.75):
     # sample_rate = 44100
     # duration = 0.5  # seconds
     # frequency = 440  # Hz (A4 note)
@@ -15,4 +15,4 @@ def play_wave(sample_rate, duration, frequency, volume=1.0):
 
 
 if __name__ == "__main__":
-    play_wave(44100, 1, 790, 0.5)
+    play_wave(790, 1, 44100, 0.5)
