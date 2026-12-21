@@ -223,14 +223,18 @@ class CamerasFrontend:
                 DOWNSAMPLE_VAL,
                 user_config=self._rcp_context.user_config,
             )
+            # logger.debug("multi_cam %s created", cam.serial)
             multi_cam.start()
+            logger.debug("multi_cam %s started", cam.serial)
             self.multi_cameras[cam.serial] = multi_cam
+        for cam in self._cam_by_idx:
             init_cmd = CameraCommand.INIT_M if cam.is_primary else CameraCommand.INIT_S
             try:
                 cam.put_to(init_cmd, timeout=0)
             except Exception as err:
                 logger.error("%s: cannot initialize camera: %s", cam.name, err)
                 raise
+            logger.debug("multi_cam %s init sent: %s", cam.serial, init_cmd)
 
         p_timeout = time.perf_counter() + 10  # initialization can be slow sometimes
         for cam in self._cam_by_idx:

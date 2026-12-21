@@ -7,9 +7,8 @@ from PIL import Image
 import pyqtgraph as pg
 from PySide6.QtCore import QRectF
 
-from rcp_task_acquisition.shared import RcpSharedState
 from rcp_task_acquisition.stimulus_frontend import StimulusBase, StimulusRunner
-from rcp_task_acquisition.tasks.NaturalisticSpeech.constants import NON_IMAGE_TASKS, IMG_DIR
+from rcp_task_acquisition.tasks.NaturalisticSpeech.constants import NON_IMAGE_TASKS
 
 
 class StimulusTask(StimulusBase):
@@ -45,22 +44,20 @@ class StimulusTask(StimulusBase):
                     item.setRect(QRectF(x_min, y_min, x_max - x_min, y_max - y_min))
                     plot.addItem(item)
                     logger.debug("added item %s", item)
-                    # self._window.view_box.autoRange()
 
         else:
 
-            def f():
+            def f(img=None):
                 pass
 
         self.photo_dict[f"trial_{runner.trial_number}"] = self.photo
 
         # switch the photodiode patch to be "On" while the photo is being shown
         runner.put_to_ui(f)
-        runner.window.top_left_square.show()
+        runner.put_to_ui(runner.window.top_left_square.show)
 
         while not runner.is_task_end_requested():
             runner.sleep_check_task_end(1)
-        # self._runner.put_to_ui()
 
     def set_state(self, state: dict[str, Any]) -> None:
         photo = state["photo"]

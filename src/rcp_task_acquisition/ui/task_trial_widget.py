@@ -76,7 +76,7 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
             child.setEnabled(True)
         self._trial_started_disabled_items.clear()
 
-    def get_state(self) -> dict[str, Any]:
+    def get_state(self) -> dict[str, Any]:  # type: ignore
         """The task trial state as a dict."""
 
 

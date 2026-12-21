@@ -31,7 +31,7 @@ def get_stimulus_task_class(task_code) -> type["StimulusBase"]:
 
 
 class StimulusWindow(QWidget):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         # 1. Remove all Qt layout margins and widget borders
@@ -133,7 +133,7 @@ class StimulusRunner:
         self.trial_number = 0
         self.task_code: str = ""
         self.trial_stop_requested = threading.Event()
-        self._ui_actions_queue = queue.Queue(maxsize=8)
+        self._ui_actions_queue = queue.Queue[Any](maxsize=8)
         self._exit_conditions = [
             self.trial_stop_requested.is_set,
         ]
@@ -152,9 +152,6 @@ class StimulusRunner:
     def add_exit_condition(self, cond: Callable[[], bool]) -> None:
         self._exit_conditions.append(cond)
 
-    def is_task_end_requested(self) -> bool:
-        return any(cond() for cond in self._exit_conditions)
-
     def sleep_check_task_end(self, delay: float) -> bool:
         """Return True if thread must exit current task/action"""
         p0 = time.perf_counter()
@@ -171,6 +168,9 @@ class StimulusRunner:
             if time.perf_counter() > p_end:
                 return False
         return True
+
+    def is_task_end_requested(self) -> bool:
+        return any(cond() for cond in self._exit_conditions)
 
     def put_to_ui(self, action, *, timeout=0.1):
         if threading.current_thread() is threading.main_thread():
@@ -284,6 +284,7 @@ class StimulusFrontend(ProcessWithCommands):
         super().__init__()
 
     def run(self) -> None:
+        sys.argv[0] = "RcpPatientMonitor"  # self.__class__.__name__
         app = QApplication(sys.argv)
         algo = Algo()
         algo.start_algo_thread()

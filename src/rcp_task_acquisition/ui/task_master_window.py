@@ -3,6 +3,7 @@ import numpy as np
 from PySide6 import QtWidgets, QtCore
 
 from rcp_task_acquisition.core import RcpCore, CoreState
+from rcp_task_acquisition.ui.cameras_widget import CamerasWidget, PatientCamerasView
 from rcp_task_acquisition.ui.helpers import center_window, call_on_gui, signals_blocked
 from rcp_task_acquisition.ui.labjack_widget import LabJackWidget
 from rcp_task_acquisition.ui.task_trial_widget import (
@@ -37,10 +38,17 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui.toggle_cams_button.clicked.connect(self._toggle_cams)
         ui.tens_test_button.clicked.connect(self._tens_test)
         ui.patient_cams_view_button.toggled.connect(self._toggle_patient_cams)
+        sp = ui.patient_cams_view_button.sizePolicy()
+        sp.setRetainSizeWhenHidden(True)
+        ui.patient_cams_view_button.setSizePolicy(sp)
         #
         ui.task_panel.close()
         ui.right_panel_layout.replaceWidget(ui.task_panel, self._task_widget)
         ui.task_panel = self._task_widget
+        #
+        patient_cams = self._patient_cams_view = PatientCamerasView()
+        patient_cams.hide()
+
         #
         timer = self._timer_cams_update = QtCore.QTimer(self)
         timer.timeout.connect(self._cams_update)
@@ -67,6 +75,8 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
             (evt.task_exited, self._on_task_exited),
             (evt.hardware_test_started, self._on_hardware_test_started),
             (evt.hardware_test_stopped, self._on_hardware_test_stopped),
+            (evt.patient_cams_shown, self._on_patient_cams_shown),
+            (evt.patient_cams_hidden, self._on_patient_cams_hidden),
         ) + (
             (cams_evt.cameras_configured, self._on_cams_configured),
             (cams_evt.selected_cams_updated, self._on_selected_cams_updated),
@@ -108,10 +118,12 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     @call_on_gui
     def _on_cams_configured(self, cams: list[CamSettings]) -> None:
         self.ui.cameras_widget.set_cameras(cams)
+        self._patient_cams_view.set_cameras(cams)
 
     @call_on_gui
     def _on_selected_cams_updated(self, cams: list[CamSettings]) -> None:
         self.ui.cameras_widget.update_selected_cams(cams)
+        self._patient_cams_view.update_selected_cams(cams)
 
     def _set_task_panel(self, task_code: str | None) -> None:
         prev_code = self._task_code
@@ -142,14 +154,16 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
 
     @call_on_gui
     def _on_task_configured(self, cams: config.CamerasDictConfig, hard: config.HardwareDictConfig):
-        ui = self.ui
-        # ui.labjack_widget.update_graph(hard)
-        ui.labjack_widget.plot_labjack_values()
-        ui.labjack_widget.ui.labjack_panel.update_cam_names(30 * 2, cams.keys_as_str())
+        lj_widget = self.ui.labjack_widget
+        lj_widget.plot_labjack_values()
+        lj_widget.ui.labjack_panel.update_cam_names(30 * 2, cams.keys_as_str())
 
     @call_on_gui
     def _on_task_launched(self, task_code: str) -> None:
         self._set_task_panel(task_code)  # ensure good one
+        ui = self.ui
+        ui.patient_cams_view_button.setEnabled(False)
+        ui.patient_cams_view_button.hide()
         task_widget = self._task_widget
         task_widget.ui.trial_inner_widget.hide()
         task_widget.ui.begin_stop_trial_button.hide()
@@ -183,11 +197,23 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     @call_on_gui
     def _on_task_stopped(self):
         ui = self.ui
+        task_ctx = self._core.task_run_ctx
+        if task_ctx.sessions_cnt > 0:
+            ret = QtWidgets.QMessageBox.question(
+                self, "Confirmation", f"Do you want to save/keep task results ?"
+            )
+            discard = ret != QtWidgets.QMessageBox.StandardButton.Yes
+        else:
+            discard = True
+        if discard:
+            self._core.discard_task_results()
         with signals_blocked(ui.start_task_button):
             ui.start_task_button.setChecked(False)
         self.task_ui.begin_stop_trial_button.hide()
         self.task_ui.trial_inner_widget.hide()
         ui.start_task_button.setText("Start Task")
+        if self._core.task_exiting:
+            self._core.exit_task()
 
     @call_on_gui
     def _on_task_exited(self):
@@ -199,17 +225,37 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         logger.debug("starting timer")
         self._timer_cams_update.start()
         ui = self.ui
-        with signals_blocked(ui.hardware_test_button):
-            ui.hardware_test_button.setChecked(True)
+        with signals_blocked(ui.hardware_test_button) as elem:
+            elem.setChecked(True)
+        ui.patient_cams_view_button.setEnabled(True)
+        ui.patient_cams_view_button.show()
         self.task_ui.begin_stop_trial_button.setEnabled(False)
+
+    def _on_patient_cams_toggle(self, toggled: bool):
+        (self._patient_cams_view.show if toggled else self._patient_cams_view.hide)()
+        ui = self.ui
+        button = ui.patient_cams_view_button
+        with signals_blocked(button):
+            button.setChecked(toggled)
+
+    @call_on_gui
+    def _on_patient_cams_shown(self):
+        self._on_patient_cams_toggle(True)
+
+    @call_on_gui
+    def _on_patient_cams_hidden(self):
+        self._on_patient_cams_toggle(False)
 
     @call_on_gui
     def _on_hardware_test_stopped(self):
         self._timer_cams_update.stop()
         ui = self.ui
-        with signals_blocked(ui.hardware_test_button):
-            ui.hardware_test_button.setChecked(False)
+        with signals_blocked(ui.hardware_test_button) as elem:
+            elem.setChecked(False)
+        ui.patient_cams_view_button.setEnabled(False)
+        ui.patient_cams_view_button.hide()
         self.task_ui.begin_stop_trial_button.setEnabled(True)
+        self._patient_cams_view.hide()
 
     def _begin_stop_trial(self):
         toggled = self._task_widget.ui.begin_stop_trial_button.isChecked()
@@ -235,22 +281,28 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         for cam in cams.cam_dict.values():
             if cam not in selected_cams:
                 continue
-            if cam.frmGrab.value == 1:  # or True:
+            if cam.frmGrab.value == 1:
                 cam.frameBuff[:] = np.frombuffer(cam.array4feed.get_obj(), np.uint8, cam.size)
                 # cam.frameBuff[:] = np.random.randint(0, 256, size=cam.size, dtype=self.dtype)
                 cam.frmGrab.value = 0  # directly, so to get another one ASAP.
                 cam.apply_new_dims(cam.frame_size)
                 new_frames = True
         if new_frames:
-            cams_widget = self.ui.cameras_widget
-            for cam, frame in zip(selected_cams, cams_widget.frames):
-                frame.set_data(cam.frame)
-            cams_widget.draw()
+            for widget in self.ui.cameras_widget, self._patient_cams_view:
+                for cam, frame in zip(selected_cams, widget.frames):
+                    frame.set_data(cam.frame)
+                widget.draw()
 
     def closeEvent(self, event):
         if self.isVisible():
             event.ignore()
-            self.hide()
-            self._core.exit_task()
+            self.setEnabled(False)
+
+            @call_on_gui
+            def cb(error):
+                self.setEnabled(True)
+
+            self._core.exit_task(callback=cb)
+            # NB: window is hidden with on_task_exited callback
         else:
             super().closeEvent(event)

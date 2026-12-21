@@ -3,7 +3,8 @@ import functools
 import threading
 from typing import Callable
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtWidgets import QMainWindow, QFrame
+from PySide6.QtCore import QObject, Signal, Slot, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6 import QtGui, QtWidgets, QtCore
 
@@ -27,18 +28,31 @@ def set_enable_group(enabled: bool, parent: QtWidgets.QWidget):
     return acted
 
 
-def center_window(window: QtWidgets.QMainWindow, screen=None):
+def center_window(window: QtWidgets.QMainWindow | QtWidgets.QFrame, screen=None):
     if screen is None:
         screen = QtGui.QGuiApplication.primaryScreen()
     cp = screen.availableGeometry().center()
     window.move(cp - window.rect().center())
 
 
+def center_window_on_patient_screen(window: QMainWindow | QFrame, proportion=(0.5, 0.5)):
+    screens = QtGui.QGuiApplication.screens()
+    screens = sorted(screens, key=lambda s: s.size().width(), reverse=True)
+    patient_screen: QtGui.QScreen = screens[0]
+    window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+    window.setScreen(patient_screen)
+    geo = patient_screen.availableGeometry()
+    geo.setWidth(int(geo.width() * proportion[0]))
+    geo.setHeight(int(geo.height() * proportion[1]))
+    window.setGeometry(geo)
+    center_window(window, screen=patient_screen)
+
+
 @contextlib.contextmanager
 def signals_blocked(elem: QObject):
     elem.blockSignals(True)
     try:
-        yield
+        yield elem
     finally:
         elem.blockSignals(False)
 

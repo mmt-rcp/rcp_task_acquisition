@@ -4,11 +4,13 @@ import functools
 import importlib
 import multiprocessing as mp
 import queue
+import shutil
 import threading
 import time
 from collections.abc import Callable
+from multiprocessing import synchronize
 from pathlib import Path
-from typing import Protocol, ParamSpec, TypeVar, Generic, Concatenate
+from typing import Protocol, ParamSpec, TypeVar, Generic, Concatenate, Any
 
 import math
 
@@ -29,7 +31,7 @@ from rcp_task_acquisition.utils import config, constants
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.observable_object import EventHandler, ObservableObject
 from rcp_task_acquisition.utils.run_context import RcpRunContext
-from rcp_task_acquisition.utils.typing import OkCallback, void_ok_callback
+from rcp_task_acquisition.utils.typing import OkCallback, void_ok_callback, SharedEvent
 from rcp_task_acquisition.utils.with_handler import ExceptionCatcher
 
 logger = get_logger(__name__)
@@ -71,12 +73,15 @@ class RcpCoreEvents(ObservableObject):
 
     trial_started: EventHandler
     trial_stopped: EventHandler
-    task_stopped: EventHandler
 
+    task_stopped: EventHandler
     task_exited: EventHandler
 
     hardware_test_started: EventHandler
     hardware_test_stopped: EventHandler
+
+    patient_cams_hidden: EventHandler
+    patient_cams_shown: EventHandler
 
 
 class CoreState(str, enum.Enum):
@@ -94,15 +99,13 @@ P = ParamSpec("P")
 R = TypeVar("R")
 
 
-def perform_with_callback[**P, R](
+def perform_with_callback(
     func: Callable[P, None],
-):  # -> Callable[Concatenate[("callback", OkCallback), P], None]:
+):
     @functools.wraps(func)
-    def wrapped(
-        self: "RcpCore", *args: P.args, callback: OkCallback = void_ok_callback, **kwargs: P.kwargs
-    ) -> None:
+    def wrapped(self: "RcpCore", *args, callback: OkCallback = void_ok_callback, **kwargs) -> None:
         try:
-            func(self, *args, **kwargs)
+            func(self, *args, **kwargs)  # type: ignore
         except BaseException as err:
             logger.exception("%s failed: %s", func.__name__, err)
             callback(err)
@@ -126,7 +129,7 @@ class RcpCore:
         self._available_serials: list[str] = []
         self.main_framerate = 0
         #
-        self._message_queue = mp.Queue(maxsize=32)
+        self._message_queue: mp.Queue[Any] = mp.Queue(maxsize=32)
         self._message_handler_thread = threading.Thread(target=self._handle_message_queue)
         #
         shared = self._shared_state = RcpSharedState()
@@ -140,15 +143,22 @@ class RcpCore:
             grasp_ready=shared.grasp_ready,
         )
         self._cams_front = CamerasFrontend(rcp_context=rcp_context)
-        self._task_run_ctx = RcpTaskContext()
+        self._task_exiting = False
+        self._task_run_ctx = RcpTaskContext(patient=no_participant)
         self._stimulus_frontend = StimulusFrontend(shared)
         self._stimulus_frontend.start()
-        self.session_count = 0
-        self.trial_count = 0
-        self.date_string = ""
-        self.sess_dir = Path()
-        self.path_base = ""
-        self.metapath = Path()
+
+    @property
+    def task_context(self) -> RcpTaskContext:
+        return self._task_run_ctx
+
+    @property
+    def session_count(self) -> int:
+        return self._task_run_ctx.session_nbr
+
+    @property
+    def trial_count(self) -> int:
+        return self._task_run_ctx.trial_nbr
 
     def _handle_message_queue(self):
         while True:
@@ -182,13 +192,13 @@ class RcpCore:
     def available_serials(self) -> list[str]:
         return self._available_serials
 
-    def ensure_state(self, desired: CoreState | tuple[CoreState, ...]):
+    def ensure_state(self, desired: CoreState):
         if self._state != desired:
             raise ValueError(f"invalid current state: {self._state} vs desired: {desired}")
 
     def ensure_hardware_running(self, running: bool):
         if self.hardware_test_running != running:
-            raise ValueError(f"hardware_running")
+            raise ValueError(f"hardware_running {self.hardware_test_running} != desired {running}")
 
     def exit_app(self):
         self.exit_task()
@@ -221,6 +231,7 @@ class RcpCore:
         if prev == patient:
             return
         logger.info("patient selected: %s", patient)
+        self._task_run_ctx.patient = no_participant if patient is None else patient
         self.events.patient_selected(patient)
 
     @property
@@ -345,10 +356,11 @@ class RcpCore:
         self._serial_dev.init_serial()
         self._state = CoreState.TASK_LAUNCHED
         self._task_run_ctx = RcpTaskContext(
+            patient=patient,
             task_code=task_code,
             cameras=cams_cfg,
             hardware=task_hard_cfg,
-            task_class_config=task_class_config,
+            class_config=task_class_config,
         )
         self._labjack.set_array_value(np.nan)
         with err_catcher:
@@ -360,7 +372,7 @@ class RcpCore:
             )
             self._cams_front.initialize()
         #
-        self._prepare_session(patient, task_class_config)
+        self._prepare_session()
         self._stimulus_frontend.set_task(task_code)
         #
         self.events.task_launched(task_code)
@@ -373,62 +385,72 @@ class RcpCore:
         if selected is None:
             raise ValueError("selected task not set")
         self.ensure_state(CoreState.TASK_LAUNCHED)
+        self._prepare_session()
         self._serial_dev.init_serial()
         self._start_labjack()
         self._state = CoreState.TASK_RUNNING
         self._stimulus_frontend.initialize_task()
         logger.info("started task: %s", selected)
-        self.trial_count = 0
+        task_ctx = self._task_run_ctx
+        task_ctx.sessions_cnt += 1
         self.events.task_started(selected)
 
-    def _prepare_session(self, patient: Participant, task_cls_config: TaskTrialClassConfig) -> None:
-        logger.verbose("prepare_file called: task=%s patient=%s", task_cls_config.code, patient)
+    def _prepare_session(self):
         ctx = self._ctx
+        task_ctx = self._task_run_ctx
+        patient = task_ctx.patient
+        cls_config = task_ctx.class_config
+        logger.verbose("prepare_file called: task=%s patient=%s", cls_config.code, patient)
         user_cfg = ctx.user_config
         unit_ref = user_cfg.unitRef
         date_string = datetime.datetime.now(tz=datetime.timezone.utc).strftime("%Y%m%d")
-        self.date_string = date_string
 
-        if task_cls_config.is_calibration():
+        if cls_config.is_calibration():
             calibrate_path = Path(user_cfg.RawDataDir).parent
-            base_dir = self.base_dir = Path(calibrate_path, "CalibrationData", date_string)
+            base_dir = Path(calibrate_path, "CalibrationData", date_string)
             prev_expt_list = [p for p in base_dir.glob("*")]
             file_count = len(prev_expt_list) + 1
-            self.session_count = file_count
-            sess_string = "%s_%03d" % (task_cls_config.code, file_count)
-            self.sess_dir = Path(self.base_dir, sess_string)
-            if not self.sess_dir.exists():
-                self.sess_dir.mkdir(parents=True, exist_ok=True)
-            self.date_string = datetime.datetime.utcnow().strftime("%Y%m%d")
-            self.path_base = f"{self.date_string}_{user_cfg.unitRef}_{sess_string}"
-            meta_name = f"{self.path_base}_metadata.yaml"
-            self.metapath = Path(self.sess_dir, meta_name)
+            session_count = file_count
+            sess_string = "%s_%03d" % (cls_config.code, file_count)
+            sess_dir = Path(base_dir, sess_string)
+            if not sess_dir.exists():
+                sess_dir.mkdir(parents=True, exist_ok=True)
+            date_string = datetime.datetime.utcnow().strftime("%Y%m%d")
+            path_base = f"{date_string}_{user_cfg.unitRef}_{sess_string}"
+            meta_name = f"{path_base}_metadata.yaml"
+            metapath = Path(sess_dir, meta_name)
         else:
-            base_dir = self.base_dir = Path(ctx.user_config.RawDataDir, patient.id, date_string)
+            base_dir = Path(ctx.user_config.RawDataDir, patient.id, date_string)
             prev_expt_list = (
                 [v for v in base_dir.glob("*") if v.is_dir()] if base_dir.exists() else []
             )
             file_count = len(prev_expt_list) + 1
-            self.session_count = file_count
-            self.sess_string = f"{task_cls_config.path_part}{file_count:03d}"
-            self.sess_dir = Path(base_dir, self.sess_string)
-            self.path_base = f"{patient.id}_{date_string}_{self.sess_string}_{unit_ref}"
-            meta_name = f"{self.path_base}_metadata.yaml"
-            self.metapath = Path(self.sess_dir, meta_name)
-        logger.notice("prepared new metapath: %s", self.metapath)
+            session_count = file_count
+            sess_string = f"{cls_config.path_part}{file_count:03d}"
+            sess_dir = Path(base_dir, sess_string)
+            path_base = f"{patient.id}_{date_string}_{sess_string}_{unit_ref}"
+            meta_name = f"{path_base}_metadata.yaml"
+            metapath = Path(sess_dir, meta_name)
+        task_ctx.base_dir = base_dir
+        task_ctx.date_string = date_string
+        task_ctx.session_nbr = session_count
+        task_ctx.sess_dir = sess_dir
+        task_ctx.path_base = path_base
+        task_ctx.metapath = metapath
+
+        logger.notice("prepared new metapath: %s", metapath)
 
     @put_to_algo
     @perform_with_callback
     def start_trial(self, task_state, *, callback: OkCallback = void_ok_callback) -> None:
         self.ensure_state(CoreState.TASK_RUNNING)
         self.ensure_hardware_running(False)
-        self.metapath.parent.mkdir(parents=True, exist_ok=True)
-        self.trial_count += 1
-        self._task_run_ctx.trial = self.trial_count
+        task_ctx = self._task_run_ctx
+        task_ctx.metapath.parent.mkdir(parents=True, exist_ok=True)
+        task_ctx.trial_nbr += 1
         with err_catcher:
-            # self._cams_front.startAq()
             self._cams_front.start_recording(
-                self.base_dir, self.sess_dir, self.path_base, self.trial_count
+                task_ctx.base_dir, task_ctx.sess_dir, task_ctx.path_base, task_ctx.trial_nbr
             )
             self._serial_dev.begin_streaming(self.session_count, self.trial_count)
         self._state = CoreState.TASK_TRIAL_RUNNING
@@ -458,17 +480,36 @@ class RcpCore:
         logger.info("stopped task")
         self.events.task_stopped()
 
+    @property
+    def task_exiting(self) -> bool:
+        return self._task_exiting
+
     @put_to_algo
-    def exit_task(self) -> None:
+    def discard_task_results(self) -> None:
+        path = self._task_run_ctx.sess_dir
+        if path != Path() and path.exists():
+            logger.verbose("deleting %s", path)
+            shutil.rmtree(path)
+        else:
+            logger.verbose("sess dir %s not exists", path)
+
+    @put_to_algo
+    @perform_with_callback
+    def exit_task(self, *, callback: OkCallback = void_ok_callback) -> None:
         logger.info("exiting task")
         if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
+            has_sessions = self._task_run_ctx.sessions_cnt > 0
             self.stop_task()
+        else:
+            has_sessions = False
         if self.hardware_test_running:
             self.stop_hardware_test()
         self._labjack.stop_labjack()  # nb: after stop_hardware_test() on purpose.
-        self._state = CoreState.IDLE
-        logger.info("exited task")
-        self.events.task_exited()
+        self._task_exiting = has_sessions
+        if not has_sessions:
+            self._state = CoreState.IDLE
+            logger.info("exited task")
+            self.events.task_exited()
 
     def _start_labjack(self):
         self._labjack.start_labjack()
@@ -518,6 +559,7 @@ class RcpCore:
             self._labjack.stop_labjack()
         self._cams_front.stopAq()
         # self._serial_dev.close()  keeping connected
+        self.hide_patient_cameras()  # always
         self.hardware_test_running = False
         self.events.hardware_test_stopped()
 
@@ -527,7 +569,8 @@ class RcpCore:
 
     def show_patient_cameras(self) -> None:
         self._stimulus_frontend.hide()
-        ...
+        self.events.patient_cams_shown()
 
     def hide_patient_cameras(self) -> None:
         self._stimulus_frontend.show()
+        self.events.patient_cams_hidden()

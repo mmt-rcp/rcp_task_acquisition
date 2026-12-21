@@ -4,6 +4,8 @@ import matplotlib.image
 import matplotlib.text
 import matplotlib.backend_bases
 import numpy as np
+from PySide6 import QtWidgets
+from PySide6.QtCore import Qt
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -13,6 +15,8 @@ from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
 from rcp_task_acquisition.cameras_frontend import CamerasFrontend
 from rcp_task_acquisition.models.Crop import Crop
+from rcp_task_acquisition.panels.patient_cams_view import CamerasView
+from rcp_task_acquisition.ui.helpers import center_window, center_window_on_patient_screen
 from rcp_task_acquisition.utils.camera_settings import CamSettings
 from rcp_task_acquisition.utils.logger import get_logger
 
@@ -174,3 +178,9 @@ class CamerasWidget(QFrame):
         #     )
         #     self.cam_crop.drawROI(self.image_panel.axes)
         #     self.image_panel.draw()
+
+
+class PatientCamerasView(CamerasWidget):
+    def show(self):
+        center_window_on_patient_screen(self)
+        super().show()

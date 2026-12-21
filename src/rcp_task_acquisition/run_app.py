@@ -13,6 +13,8 @@ from rcp_task_acquisition.utils import constants, logging, config, trial
 
 def prepare_run_app(*, target_run_app: Callable[[RcpRunContext], int | None]) -> int | None:
 
+    # sys.argv[0] = name
+
     args = cmdline.parse_args()
 
     cfg_dir = args.config_dir

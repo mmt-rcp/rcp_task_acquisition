@@ -143,6 +143,10 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         self.hide()
 
     @call_on_gui
+    def _on_task_stopped(self):
+        pass
+
+    @call_on_gui
     def _on_task_exited(self):
         self.show()
 

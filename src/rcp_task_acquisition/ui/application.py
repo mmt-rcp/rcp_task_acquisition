@@ -28,7 +28,7 @@ def exec_app(rcp_run_context: RcpRunContext):
     algo.Algo.start_algo_thread()
     try:
         core = RcpCore(rcp_run_context)
-        app = Application()
+        app = Application(["RcpAcquisition"])
 
         def signal_handler(sig, frame):
             print(f"got {sig}")

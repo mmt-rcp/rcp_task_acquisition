@@ -133,13 +133,12 @@ class LabJackWidget(QtWidgets.QWidget):
         arr_step = 0
         if y_plot_points is None:
             y_plot_points = self.core.labjack.array_view
-        y_plot_points: np.ndarray
 
         core = self.core
         ljm = core.labjack
         arr_length = ljm.array_length
         lj_panel: LabJackStreamWidget = self.ui.labjack_panel
-        nans = np.ndarray(shape=(arr_length,), dtype=np.float64)
+        nans: np.ndarray = np.ndarray(shape=(arr_length,), dtype=np.float64)
         nans[:] = np.nan
         for index, idc in enumerate(ljm.hardware_indices):
             hw_idx = idc.value

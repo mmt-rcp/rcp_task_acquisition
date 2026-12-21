@@ -1,5 +1,7 @@
 import dataclasses
+from pathlib import Path
 
+from rcp_task_acquisition.models.participant import Participant
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig, no_task_config
 from rcp_task_acquisition.utils.config import CamerasDictConfig, HardwareDictConfig
 
@@ -8,33 +10,22 @@ from rcp_task_acquisition.utils.config import CamerasDictConfig, HardwareDictCon
 class RcpTaskContext:
     """Task run context"""
 
+    patient: Participant
     task_code: str = ""
-    session: int = 0
-    trial: int = 0
+    sessions_cnt: int = 0
+    session_nbr: int = -1
+    trial_nbr: int = -1
     cameras: CamerasDictConfig = dataclasses.field(default_factory=CamerasDictConfig)
     hardware: HardwareDictConfig = dataclasses.field(default_factory=HardwareDictConfig)
-    task_class_config: TaskTrialClassConfig = dataclasses.field(
-        default_factory=lambda: no_task_config
-    )
+    class_config: TaskTrialClassConfig = dataclasses.field(default_factory=lambda: no_task_config)
 
+    date_string: str = ""
+    base_dir: Path = Path()
+    sess_dir: Path = Path()
+    path_base: str = ""
+    metapath: Path = Path()
 
-_registered_stimuli_classes: list[type["StimulusBaseNew"]] = []
-
-
-class StimulusBaseNew:
-    def __init_subclass__(cls) -> None:
-        super().__init_subclass__()
-        _registered_stimuli_classes.append(cls)
-
-    def __init__(
-        self,
-        # display: Window,  # this is the patient monitor window
-        # frame: SharedInt,
-        # timer: SharedInt,
-        # video_lock: SharedEvent,
-        # *,
-        # video_status: SharedInt,
-        # rcp_context: RcpRunContext,
-        # check_commands: CheckCommandsHandler,
-    ):
-        pass
+    def reset(self):
+        self.sessions_cnt = 0
+        self.session_nbr = -1
+        self.trial_nbr = -1
