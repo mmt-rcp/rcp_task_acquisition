@@ -72,7 +72,7 @@ class LabJackFrontend:
         self.labjack_is_csv = mp.Value(ctypes.c_bool, False)
         self.stream_started = mp.Event()
         self.labjack_is_finished = mp.Value(ctypes.c_bool, True)
-        self.scan_rate = mp.Value(ctypes.c_float, 0)
+        self._scan_rate = mp.Value(ctypes.c_float, 0)
         self.handshake = mp.Value(ctypes.c_int, False)
         # self.hardware_test = hardware_test
         #
@@ -102,6 +102,10 @@ class LabJackFrontend:
     def array_view(self) -> np.ndarray:
         labjack_arr = self.labjack_arr.get_obj()
         return np.frombuffer(labjack_arr, np.float64, len(labjack_arr))
+
+    @property
+    def scan_rate(self) -> float:
+        return self._scan_rate.value
 
     def is_active(self) -> bool:
         proc = self._labjack_process
@@ -207,7 +211,7 @@ class LabJackFrontend:
             return True
         if proc is not None:
             self._close_labjack()
-        self.scan_rate.value = 0
+        self._scan_rate.value = 0
         self.labjack_is_finished.value = False
         proc = self._labjack_process = LabJackDataStream(
             self.array_length,
@@ -221,7 +225,7 @@ class LabJackFrontend:
             self.constant_index,
             self.voltage_ranges,
             self.stream_started,
-            self.scan_rate,
+            self._scan_rate,
             self.handshake,
             self.grasp_ready,
             self.is_grasp,
@@ -238,13 +242,13 @@ class LabJackFrontend:
         if self._labjack_process is not None:
             self._close_labjack()
         self.events.proc_stopped()
-        return self.scan_rate.value
+        return self._scan_rate.value
 
     def _close_labjack(self) -> None:
         proc = self._labjack_process
         if proc is not None:
             self.__close_labjack(proc)
-            scan_rate = self.scan_rate.value
+            scan_rate = self._scan_rate.value
             logger.info("labjack stopped ; scan_rate=%s", scan_rate)
 
     def __close_labjack(self, proc: LabJackDataStream) -> None:

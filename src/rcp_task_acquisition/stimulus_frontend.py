@@ -17,7 +17,11 @@ from pyqtgraph import PlotItem
 from rcp_task_acquisition.algo import Algo, put_to_algo
 from rcp_task_acquisition.shared import RcpSharedState
 from rcp_task_acquisition.sound import play_wave
-from rcp_task_acquisition.ui.helpers import call_on_gui, center_window_on_patient_screen
+from rcp_task_acquisition.ui.helpers import (
+    call_on_gui,
+    center_window_on_patient_screen,
+    get_patient_screen,
+)
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithCommands
 
@@ -100,9 +104,8 @@ class StimulusWindow(QtWidgets.QFrame):
 
         # 2. Match exact screen geometry (covers taskbar even if DWM lags)
         screens = QtGui.QGuiApplication.screens()
-        screens = sorted(screens, key=lambda s: s.size().width(), reverse=True)
         # screen = self.screen() or QApplication.primaryScreen()
-        patient_screen: QtGui.QScreen = screens[0]
+        patient_screen: QtGui.QScreen = get_patient_screen()
         if len(screens) > 1:
             self.setGeometry(patient_screen.geometry())
             self.showFullScreen()
@@ -127,6 +130,9 @@ class StimulusBase:
 
     def set_state(self, state: dict[str, Any]) -> None:
         """Set the task trial state"""
+
+    def get_results(self) -> dict[str, Any]:
+        """Return the current task "full" results"""
 
     def play_start_beep(self):
         play_wave(*self.start_beep_params)
@@ -242,11 +248,12 @@ class StimulusRunner:
     def update_task(self, task_code) -> None:
         self.task_code = task_code
 
-    def initialize_task(self) -> None:
+    def start_task(self) -> None:
         task_cls = get_stimulus_task_class(self.task_code)
         stim = task_cls(self)
         self._stimulus = stim
         logger.notice("initialized stimulus %s", task_cls.__name__)
+        self.trial_number = 0
 
     def run_trial(self, state) -> None:
         if self._trial_running:
@@ -296,9 +303,11 @@ def relay_to_ui(func):
 
 class StimulusFrontend(ProcessWithCommands):
     _runner: StimulusRunner
+    _cmd_handler_wait_event: threading.Event
 
     def __init__(
         self,
+        *,
         shared: RcpSharedState,
     ):
         self._shared = shared
@@ -306,6 +315,7 @@ class StimulusFrontend(ProcessWithCommands):
 
     def run(self) -> None:
         sys.argv[0] = "RcpPatientMonitor"
+        self._cmd_handler_wait_event = threading.Event()
         app = QApplication(sys.argv)
         algo = Algo()
         algo.start_algo_thread()
@@ -354,8 +364,8 @@ class StimulusFrontend(ProcessWithCommands):
         self._runner.update_task(task_code)
 
     @is_cmd
-    def initialize_task(self):
-        self._runner.initialize_task()
+    def start_task(self):
+        self._runner.start_task()
 
     @is_cmd
     @put_to_algo
@@ -368,6 +378,22 @@ class StimulusFrontend(ProcessWithCommands):
     @is_cmd
     def stop_trial(self):
         self._runner.trial_stop_requested.set()
+
+    @is_cmd(get_result=True, timeout=3)
+    def get_task_results(self):
+
+        self._cmd_handler_wait_event.clear()
+
+        @put_to_algo
+        def wait_algo():
+            self._cmd_handler_wait_event.set()
+
+        wait_algo()
+
+        if not self._cmd_handler_wait_event.wait(5):
+            raise RuntimeError("timeout wait algo available")
+
+        return self._runner.stimulus.get_results()
 
 
 def main():

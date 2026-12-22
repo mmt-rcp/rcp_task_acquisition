@@ -1,4 +1,5 @@
 import dataclasses
+import datetime
 from pathlib import Path
 
 from rcp_task_acquisition.models.participant import Participant
@@ -12,9 +13,11 @@ class RcpTaskContext:
 
     patient: Participant
     task_code: str = ""
+    notes: str = ""
     sessions_cnt: int = 0
+    start_time: datetime.datetime = dataclasses.field(default_factory=datetime.datetime.now)
     session_nbr: int = -1
-    trial_nbr: int = -1
+    trial_nbr: int = 0
     cameras: CamerasDictConfig = dataclasses.field(default_factory=CamerasDictConfig)
     hardware: HardwareDictConfig = dataclasses.field(default_factory=HardwareDictConfig)
     class_config: TaskTrialClassConfig = dataclasses.field(default_factory=lambda: no_task_config)
@@ -28,4 +31,4 @@ class RcpTaskContext:
     def reset(self):
         self.sessions_cnt = 0
         self.session_nbr = -1
-        self.trial_nbr = -1
+        self.trial_nbr = 0

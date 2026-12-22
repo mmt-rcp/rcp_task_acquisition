@@ -1,6 +1,6 @@
 from typing import Generic, TypeVar, Generator, Any
 
-from PySide6 import QtWidgets
+from PySide6 import QtWidgets, QtCore
 
 from rcp_task_acquisition.core import RcpCore
 from rcp_task_acquisition.tasks_definitions import calibrate, naturalistic_speech_task_config
@@ -42,6 +42,10 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
         ui.outer_widget.layout().replaceWidget(ui.trial_inner_widget, trial_widget)
         ui.trial_inner_widget.close()
         ui.trial_inner_widget = trial_widget
+        self._timer_1s = QtCore.QTimer()
+        self._timer_1s.setInterval(1000)
+        self._timer_1s.timeout.connect(self.on_1s_timer)
+        self._trial_elapsed_seconds = 0
         self.register_core(core, force=True)
 
     def register_core(self, core: RcpCore, *, force: bool = False):
@@ -64,20 +68,38 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
                 assert isinstance(child, QtWidgets.QWidget)
                 yield child
 
-    def on_trial_started(self):
+    def on_task_launched(self) -> None:
+        pass
+
+    def on_task_started(self) -> None:
+        pass
+
+    def on_trial_started(self) -> None:
         add = self._trial_started_disabled_items.append
         for child in self.trial_controls:
             if child.isVisible():
                 child.setEnabled(False)
                 add(child)
+        self._trial_elapsed_seconds = 0
+        self._timer_1s.start()
 
-    def on_trial_stopped(self):
+    def on_trial_stopped(self) -> None:
+        self._timer_1s.stop()
         for child in self._trial_started_disabled_items:
             child.setEnabled(True)
         self._trial_started_disabled_items.clear()
 
+    def on_task_stopped(self) -> None:
+        pass
+
+    def on_task_exited(self) -> None:
+        pass
+
     def get_state(self) -> dict[str, Any]:  # type: ignore
         """The task trial state as a dict."""
+
+    def on_1s_timer(self):
+        self._trial_elapsed_seconds += 1
 
 
 def get_task_widget_class(task_code) -> type[TaskTrialWidget]:

@@ -1,11 +1,11 @@
 import numpy as np
 
 from PySide6 import QtWidgets, QtCore
+from PySide6.QtWidgets import QDialogButtonBox
 
 from rcp_task_acquisition.core import RcpCore, CoreState
 from rcp_task_acquisition.ui.cameras_widget import CamerasWidget, PatientCamerasView
 from rcp_task_acquisition.ui.helpers import center_window, call_on_gui, signals_blocked
-from rcp_task_acquisition.ui.labjack_widget import LabJackWidget
 from rcp_task_acquisition.ui.task_trial_widget import (
     TaskTrialWidget,
     get_task_widget_class,
@@ -22,6 +22,47 @@ from rcp_task_acquisition.utils.observable_object import (
 )
 
 logger = get_logger(__name__)
+
+
+class ConfirmDialog(QtWidgets.QDialog):
+    """OK/Cancel confirmation dialog with a free-text field."""
+
+    def __init__(
+        self, message, title="Save task metadata", placeholder="Trial notes", text="", parent=None
+    ):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setMinimumWidth(400)
+
+        label = QtWidgets.QLabel(message)
+        label.setWordWrap(True)
+
+        self.text_edit = QtWidgets.QPlainTextEdit(text)
+        self.text_edit.setPlaceholderText(placeholder)
+        self.text_edit.setTabChangesFocus(True)  # Tab moves to the buttons
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(label)
+        layout.addWidget(self.text_edit)
+        layout.addWidget(buttons)
+
+        self.text_edit.setFocus()
+
+    def value(self):
+        return self.text_edit.toPlainText().strip()
+
+    @classmethod
+    def ask(cls, message, parent=None, **kwargs):
+        """Show the dialog. Returns (confirmed, text)."""
+        dialog = cls(message, parent=parent, **kwargs)
+        ret = dialog.exec()
+        return ret == 1, dialog.value()
 
 
 class TaskMasterWindow(QtWidgets.QMainWindow):
@@ -45,6 +86,8 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui.task_panel.close()
         ui.right_panel_layout.replaceWidget(ui.task_panel, self._task_widget)
         ui.task_panel = self._task_widget
+        ui.patient_monitor_panel.setMinimumWidth(346)
+        ui.patient_monitor_panel.setMinimumHeight(216)
         #
         patient_cams = self._patient_cams_view = PatientCamerasView()
         patient_cams.hide()
@@ -90,17 +133,23 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         self.ui.labjack_widget.unregister_core(core)
         unregister_events_callbacks(self._events_callbacks(core))
 
+    @call_on_gui
+    def _cb_set_enabled(self, error):
+        self.setEnabled(True)
+
     def _start_stop_task(self):
+        self.setEnabled(False)
         if self.ui.start_task_button.isChecked():
-            self._core.start_task()
+            self._core.start_task(callback=self._cb_set_enabled)
         else:
-            self._core.stop_task()
+            self._core.stop_task(callback=self._cb_set_enabled)
 
     def _start_stop_hardware_test(self):
+        self.setEnabled(False)
         if self.ui.hardware_test_button.isChecked():
-            self._core.start_hardware_test()
+            self._core.start_hardware_test(callback=self._cb_set_enabled)
         else:
-            self._core.stop_hardware_test()
+            self._core.stop_hardware_test(callback=self._cb_set_enabled)
 
     def _toggle_cams(self):
         self._core.cams_frontend.update_cameras_viewed()
@@ -164,9 +213,11 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui = self.ui
         ui.patient_cams_view_button.setEnabled(False)
         ui.patient_cams_view_button.hide()
+        ui.patient_monitor_panel.start_auto_refresh(60)
         task_widget = self._task_widget
         task_widget.ui.trial_inner_widget.hide()
         task_widget.ui.begin_stop_trial_button.hide()
+        task_widget.on_task_launched()
         center_window(self)
         self.show()
 
@@ -175,6 +226,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         # always ensure newly created widget
         self._create_task_widget(self._task_code)
         self.trial_widget.show()
+        self._task_widget.on_task_started()
         self.ui.start_task_button.setText("Stop Task")
         self.task_ui.begin_stop_trial_button.setEnabled(not self._core.hardware_test_running)
 
@@ -198,26 +250,29 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     def _on_task_stopped(self):
         ui = self.ui
         task_ctx = self._core.task_run_ctx
-        if task_ctx.sessions_cnt > 0:
-            ret = QtWidgets.QMessageBox.question(
-                self, "Confirmation", f"Do you want to save/keep task results ?"
-            )
-            discard = ret != QtWidgets.QMessageBox.StandardButton.Yes
+        if task_ctx.sessions_cnt > 0 and task_ctx.trial_nbr > 0:
+            ok, notes = ConfirmDialog.ask(f"Do you want to save/keep task results ?")
+            discard = not ok
+            if ok:
+                self._core.set_task_notes(notes)
         else:
             discard = True
         if discard:
             self._core.discard_task_results()
-        with signals_blocked(ui.start_task_button):
-            ui.start_task_button.setChecked(False)
+        with signals_blocked(ui.start_task_button) as elem:
+            elem.setChecked(False)
         self.task_ui.begin_stop_trial_button.hide()
         self.task_ui.trial_inner_widget.hide()
         ui.start_task_button.setText("Start Task")
+        self._task_widget.on_task_stopped()
         if self._core.task_exiting:
             self._core.exit_task()
 
     @call_on_gui
     def _on_task_exited(self):
+        self._task_widget.on_task_exited()
         self._remove_task_widget()
+        self.ui.patient_monitor_panel.stop_auto_refresh()
         self.hide()
 
     @call_on_gui
@@ -261,13 +316,8 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         toggled = self._task_widget.ui.begin_stop_trial_button.isChecked()
         self.setEnabled(False)  # nb: must better be before start/stop trial calls()
         if toggled:
-
-            @call_on_gui
-            def cb(error):
-                self.setEnabled(True)
-
             task_state = self._task_widget.get_state()
-            self._core.start_trial(task_state, callback=cb)
+            self._core.start_trial(task_state, callback=self._cb_set_enabled)
         else:
             self._core.stop_trial()
 
@@ -297,12 +347,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         if self.isVisible():
             event.ignore()
             self.setEnabled(False)
-
-            @call_on_gui
-            def cb(error):
-                self.setEnabled(True)
-
-            self._core.exit_task(callback=cb)
+            self._core.exit_task(callback=self._cb_set_enabled)
             # NB: window is hidden with on_task_exited callback
         else:
             super().closeEvent(event)

@@ -18,6 +18,14 @@ class StimulusTask(StimulusBase):
         self.photo_dict: dict[str, Any] = {}
         self.show_image: bool = False
 
+    def get_results(self) -> dict[str, Any]:
+        return self.photo_dict
+
+    def set_state(self, state: dict[str, Any]) -> None:
+        self.photo = state["photo"]
+        self.show_image = state["show_image"]
+        self.log.debug("photo: %r, show: %s", self.photo, self.show_image)
+
     def exec_trial(self) -> None:
         logger = self.log
         runner = self._runner
@@ -58,13 +66,3 @@ class StimulusTask(StimulusBase):
 
         while not runner.is_task_end_requested():
             runner.sleep_check_task_end(1)
-
-    def set_state(self, state: dict[str, Any]) -> None:
-        photo = state["photo"]
-        self.log.debug("photo: %s, nonimage_tasks: %s", photo, NON_IMAGE_TASKS)
-        if photo in NON_IMAGE_TASKS:
-            self.photo = photo
-            self.show_image = False
-        else:
-            self.photo = photo
-            self.show_image = True

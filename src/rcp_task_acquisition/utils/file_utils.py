@@ -48,6 +48,7 @@ def write_metadata(data: dict[str, Any], file_path: str | Path) -> None:
         logger.error("error serializing data: %s ; data=%s", err, data)
         raise
     raw = dumped.getvalue()
+    file_path.parent.mkdir(exist_ok=True)
     with file_path.open("w") as fh:
         fh.write(raw)
 

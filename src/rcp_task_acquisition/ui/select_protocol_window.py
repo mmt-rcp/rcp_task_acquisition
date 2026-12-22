@@ -27,6 +27,8 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         self._update_hardware_window = HardwareWindow(self, core=core)
         add_patient_window = self._add_patient_window = AddParticipantWindow(core=self._core)
         self.register_core(core)
+
+        ui.admin_lineEdit.textChanged.connect(self._admin_changed)
         ui.select_protocol_button.clicked.connect(self._launch_task)
         ui.protocol_combo.currentIndexChanged.connect(
             lambda: core.select_task(self._selected_task_code)
@@ -73,6 +75,7 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
     def _events_callbacks(self, core: RcpCore):
         evt = core.events
         return (
+            (evt.admin_id_changed, self._on_admin_id_changed),
             (evt.patient_added, self._on_patient_added),
             (evt.patient_removed, self._on_patient_removed),
             (evt.patient_selected, self._on_patient_selected),
@@ -112,6 +115,12 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         diagnosis = self.ui.patient_details_textEdit
         with signals_blocked(diagnosis):
             diagnosis.setText("" if patient is None else patient.diagnosis)
+
+    @call_on_gui
+    def _on_admin_id_changed(self, admin_id: str) -> None:
+        line = self.ui.admin_lineEdit
+        if line.text().strip() != admin_id:
+            line.setText(admin_id)
 
     @call_on_gui
     def _on_patient_added(self, patient: Participant) -> None:
@@ -168,6 +177,10 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         )
         if ret == QtWidgets.QMessageBox.StandardButton.Yes:
             self._core.remove_patient(self._selected_patient_id)
+
+    def _admin_changed(self):
+        admin_id = self.ui.admin_lineEdit.text().strip()
+        self._core.set_administrator(admin_id)
 
     def _patient_details_changed(self):
         patient = self._selected_patient

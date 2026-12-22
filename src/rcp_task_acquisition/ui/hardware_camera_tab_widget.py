@@ -146,9 +146,9 @@ class HardwareCameraTab(QtWidgets.QWidget):
         chk = row.in_use_checkbox.isChecked()
         row.set_enabled(chk)
         if not chk:
-            with signals_blocked(row.serial_combo):
-                row.serial_combo.addItem("")
-                row.serial_combo.setCurrentText("")
+            with signals_blocked(row.serial_combo) as elem:
+                elem.addItem("")
+                elem.setCurrentText("")
             self._on_serial_change(row)
 
     def _on_primary_change(self, row: CameraItemRow):
@@ -156,8 +156,8 @@ class HardwareCameraTab(QtWidgets.QWidget):
             return
         for r in self._rows:
             if r != row and r.is_primary_checkbox.isChecked():
-                with signals_blocked(r.is_primary_checkbox):
-                    r.is_primary_checkbox.setChecked(False)
+                with signals_blocked(r.is_primary_checkbox) as elem:
+                    elem.setChecked(False)
 
     def _on_serial_change(self, row: CameraItemRow):
         ser = row.serial_combo.currentText()

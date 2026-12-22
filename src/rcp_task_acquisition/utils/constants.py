@@ -124,3 +124,6 @@ class VideoStatus(int, Enum):
     STOP = 4
     FINISHED = 5
     ERROR = 6
+
+
+DATETIME_FORMAT = "%Y%m%d%H%M%SZ"

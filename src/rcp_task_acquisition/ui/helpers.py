@@ -1,7 +1,7 @@
 import contextlib
 import functools
 import threading
-from typing import Callable
+from typing import Callable, TypeVar, Iterator
 
 from PySide6.QtWidgets import QMainWindow, QFrame, QWidget
 from PySide6.QtCore import QObject, Signal, Slot, Qt
@@ -35,10 +35,14 @@ def center_window(window: QtWidgets.QMainWindow | QtWidgets.QFrame, screen=None)
     window.move(cp - window.rect().center())
 
 
-def center_window_on_patient_screen(window: QMainWindow | QFrame, proportion=(0.5, 0.5)) -> None:
+def get_patient_screen() -> QtGui.QScreen:
     screens = QtGui.QGuiApplication.screens()
     screens = sorted(screens, key=lambda s: s.size().width(), reverse=True)
-    patient_screen: QtGui.QScreen = screens[0]
+    return screens[0]
+
+
+def center_window_on_patient_screen(window: QMainWindow | QFrame, proportion=(0.5, 0.5)) -> None:
+    patient_screen: QtGui.QScreen = get_patient_screen()
     window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
     window.setScreen(patient_screen)
     geo = patient_screen.availableGeometry()
@@ -48,8 +52,11 @@ def center_window_on_patient_screen(window: QMainWindow | QFrame, proportion=(0.
     center_window(window, screen=patient_screen)
 
 
+P = TypeVar("P", bound=QObject)
+
+
 @contextlib.contextmanager
-def signals_blocked(elem: QObject):
+def signals_blocked(elem: P) -> Iterator[P]:
     elem.blockSignals(True)
     try:
         yield elem

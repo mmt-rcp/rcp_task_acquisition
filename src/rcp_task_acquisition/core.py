@@ -8,7 +8,7 @@ import shutil
 import threading
 import time
 from collections.abc import Callable
-from multiprocessing import synchronize
+from datetime import timezone
 from pathlib import Path
 from typing import Protocol, ParamSpec, TypeVar, Generic, Concatenate, Any
 
@@ -24,10 +24,10 @@ from rcp_task_acquisition.models.SerialDevice import SerialDevice
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
 from rcp_task_acquisition.shared import RcpSharedState
 from rcp_task_acquisition.stimulus_frontend import StimulusFrontend
-
 from rcp_task_acquisition.task_context import RcpTaskContext
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
-from rcp_task_acquisition.utils import config, constants
+from rcp_task_acquisition.utils import config, constants, file_utils
+from rcp_task_acquisition.utils.task_acquisistion_version import __version__
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.observable_object import EventHandler, ObservableObject
 from rcp_task_acquisition.utils.run_context import RcpRunContext
@@ -60,6 +60,7 @@ class TaskConfiguredT(Protocol):
 
 
 class RcpCoreEvents(ObservableObject):
+    admin_id_changed: EventHandler[Callable[[str], None]]
     task_selected: EventHandler[Callable[[str | None], None]]
 
     # patients_updated: EventHandler[Callable[[], None]]
@@ -92,6 +93,11 @@ class CoreState(str, enum.Enum):
     EXIT = "exit"
 
 
+class StopTrialSource(str, enum.Enum):
+    OPERATOR = "operator"
+    STIMULUS = "stimulus"
+
+
 err_catcher = ExceptionCatcher(logger=logger)
 
 
@@ -120,6 +126,7 @@ class RcpCore:
         self.events = RcpCoreEvents()
         self._ctx = rcp_context
         self._state = CoreState.IDLE
+        self._administrator_id = ""
         self._selected_task_code: str = ""
         self._selected_patient: Participant | None = None
         self._patients: dict[ParticipantIdType | None, Participant] = {
@@ -130,7 +137,10 @@ class RcpCore:
         self.main_framerate = 0
         #
         self._message_queue: mp.Queue[Any] = mp.Queue(maxsize=32)
-        self._message_handler_thread = threading.Thread(target=self._handle_message_queue)
+        self._message_handler_thread = threading.Thread(
+            target=self._handle_message_queue, daemon=True
+        )
+        self._message_handler_thread.start()
         #
         shared = self._shared_state = RcpSharedState()
         #
@@ -145,8 +155,67 @@ class RcpCore:
         self._cams_front = CamerasFrontend(rcp_context=rcp_context)
         self._task_exiting = False
         self._task_run_ctx = RcpTaskContext(patient=no_participant)
-        self._stimulus_frontend = StimulusFrontend(shared)
+        self._stimulus_frontend = StimulusFrontend(shared=shared)
         self._stimulus_frontend.start()
+
+    def _handle_message_queue(self):
+        logger.info("starting handling messages")
+        while True:
+            try:
+                raw = self._message_queue.get(timeout=1)
+            except queue.Empty:
+                continue
+            logger.debug("received message: %s", raw)
+            if raw is None:
+                break
+            # TODO
+
+    def _create_metadata(self, meta: dict[str, Any]):
+        user_cfg = self._ctx.user_config
+        cameras_meta = {}
+
+        meta["version"] = str(__version__)
+        meta["actual_scan_rate"] = self._labjack.scan_rate
+        meta["framerate"] = user_cfg.cam_config.framerate
+        meta["framerate_decrease_factor"] = user_cfg.cam_config.framerate_decrease_factor
+
+        for cam_d in self._cams_front.cam_dict.values():
+            cfg = user_cfg.cameras[cam_d.name]
+            cameras_meta[cam_d.name] = {
+                "serial": cfg.serial,
+                "ismaster": cfg.ismaster,
+                "crop": cfg.crop,
+                "bin": cfg.bin,
+                "nickname": cam_d.name,
+                "actual_framerate": cam_d.actual_framerate,
+                "actual_exposure": cam_d.exposure,
+                "framerate_decrease_factor": cfg.framerate_decrease_factor,
+            }
+        meta["cameras"] = config.to_raw_recursive(cameras_meta)
+        meta["unitRef"] = user_cfg.unitRef
+        meta["Collection"] = "info"
+        meta["hardware"] = config.to_raw_recursive(user_cfg.hardware)
+
+        task_ctx = self._task_run_ctx
+        start_datetime = task_ctx.start_time
+        meta["StartTime_Local"] = start_datetime.strftime(constants.DATETIME_FORMAT)
+        meta["StartTime_UTC"] = start_datetime.astimezone(timezone.utc).strftime(
+            constants.DATETIME_FORMAT
+        )
+        meta["administrator_id"] = self.administrator_id
+        patient = self._selected_patient
+        if patient is None:
+            patient = no_participant
+        meta["participant_id"] = patient.id
+        meta["participant_details"] = patient.diagnosis
+
+        task_code = task_ctx.task_code
+        meta["task"] = task_code
+        task_settings = self._ctx.tasks_config.get(task_code)
+        if task_settings is None:
+            logger.warning("no task settings for task %r", task_code)
+        meta["task_settings"] = None if task_settings is None else task_settings.settings
+        file_utils.write_metadata(meta, task_ctx.metapath)
 
     @property
     def task_context(self) -> RcpTaskContext:
@@ -159,15 +228,6 @@ class RcpCore:
     @property
     def trial_count(self) -> int:
         return self._task_run_ctx.trial_nbr
-
-    def _handle_message_queue(self):
-        while True:
-            try:
-                raw = self._message_queue.get(timeout=1)
-            except queue.Empty:
-                continue
-            logger.debug("received message: %s", raw)
-            # TODO
 
     @property
     def context(self) -> RcpRunContext:
@@ -200,6 +260,7 @@ class RcpCore:
         if self.hardware_test_running != running:
             raise ValueError(f"hardware_running {self.hardware_test_running} != desired {running}")
 
+    @put_to_algo
     def exit_app(self):
         self.exit_task()
         self._stimulus_frontend.request_stop()
@@ -225,6 +286,15 @@ class RcpCore:
         if not patient_id:
             return None
         return self._patients.get(patient_id)
+
+    @property
+    def administrator_id(self):
+        return self._administrator_id
+
+    def set_administrator(self, administrator_id: str) -> None:
+        prev, self._administrator_id = self._administrator_id, administrator_id
+        if prev != self._administrator_id:
+            self.events.administrator_changed(administrator_id)
 
     def select_patient(self, patient: Participant | None) -> None:
         prev, self._selected_patient = self._selected_patient, patient
@@ -389,10 +459,13 @@ class RcpCore:
         self._serial_dev.init_serial()
         self._start_labjack()
         self._state = CoreState.TASK_RUNNING
-        self._stimulus_frontend.initialize_task()
+        self._stimulus_frontend.start_task()
         logger.info("started task: %s", selected)
         task_ctx = self._task_run_ctx
         task_ctx.sessions_cnt += 1
+        task_ctx.sess_dir.mkdir(parents=True, exist_ok=True)
+        meta = file_utils.metadata_template()
+        self._create_metadata(meta)
         self.events.task_started(selected)
 
     def _prepare_session(self):
@@ -459,23 +532,55 @@ class RcpCore:
         self.events.trial_started()
 
     @put_to_algo
-    def stop_trial(self) -> None:
+    @perform_with_callback
+    def stop_trial(
+        self,
+        source: StopTrialSource = StopTrialSource.OPERATOR,
+        *,
+        callback: OkCallback = void_ok_callback,
+    ) -> None:
         self.ensure_state(CoreState.TASK_TRIAL_RUNNING)
-        self._serial_dev.end_streaming()
-        self._cams_front.stopAq()
-        # self._labjack.stop_labjack()
-        self._stimulus_frontend.stop_trial()
+        with err_catcher:
+            self._serial_dev.end_streaming()
+        with err_catcher:
+            self._cams_front.stopAq()
+        with err_catcher:
+            self._stimulus_frontend.stop_trial()
+        with err_catcher:
+            stimulus_results = self._stimulus_frontend.get_task_results()
+            logger.verbose("task stimulus results: %s", stimulus_results)
+            task_ctx = self._task_run_ctx
+            metadata = file_utils.read_metadata(task_ctx.metapath)
+            if "trial_data" not in metadata or metadata["trial_data"] is None:
+                logger.warning("no trial data")
+                metadata["trial_data"] = {}
+            metadata["trial_data"].update(stimulus_results)
+            end_time = datetime.datetime.now()
+            metadata["EndTime_Local"] = end_time.strftime(constants.DATETIME_FORMAT)
+            metadata["EndTime_UTC"] = end_time.astimezone(timezone.utc).strftime(
+                constants.DATETIME_FORMAT
+            )
+            metadata["task_notes"] = task_ctx.notes
+            file_utils.write_metadata(metadata, task_ctx.metapath)
         self._state = CoreState.TASK_RUNNING
         logger.info("stopped trial")
         self.events.trial_stopped()
 
     @put_to_algo
-    def stop_task(self) -> None:
+    @perform_with_callback
+    def stop_task(self, *, callback: OkCallback = void_ok_callback) -> None:
         if self._state == CoreState.TASK_TRIAL_RUNNING:
-            self.stop_trial()
+            with err_catcher:
+                self.stop_trial()
         if not self.hardware_test_running:
-            self._serial_dev.close()
-            self._labjack.stop_labjack()
+            with err_catcher:
+                self._serial_dev.close()
+            with err_catcher:
+                self._labjack.stop_labjack()
+        task_ctx = self._task_run_ctx
+        with err_catcher:
+            metadata = file_utils.read_metadata(task_ctx.metapath)
+            file_utils.write_metadata(metadata, task_ctx.metapath)
         self._state = CoreState.TASK_LAUNCHED
         logger.info("stopped task")
         self.events.task_stopped()
@@ -494,8 +599,17 @@ class RcpCore:
             logger.verbose("sess dir %s not exists", path)
 
     @put_to_algo
+    def set_task_notes(self, notes: str) -> None:
+        self._task_run_ctx.notes = notes
+        metapath = self._task_run_ctx.metapath
+        with err_catcher:
+            metadata = file_utils.read_metadata(metapath)
+            metadata["task_notes"] = notes
+            file_utils.write_metadata(metadata, metapath)
+
+    @put_to_algo
     @perform_with_callback
-    def exit_task(self, *, callback: OkCallback = void_ok_callback) -> None:
+    def exit_task(self, *, callback: OkCallback = void_ok_callback, task_notes: str = "") -> None:
         logger.info("exiting task")
         if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
             has_sessions = self._task_run_ctx.sessions_cnt > 0
@@ -530,13 +644,11 @@ class RcpCore:
             ser_dev.tense_pulse()
             self._lj_msg = None
 
-    def start_hardware_test(self) -> None:
+    @put_to_algo
+    @perform_with_callback
+    def start_hardware_test(self, *, callback: OkCallback = void_ok_callback) -> None:
         if self._state == CoreState.TASK_TRIAL_RUNNING:
             raise ValueError(f"hardware test refused when trial running")
-        self._start_hard_test()
-
-    @put_to_algo
-    def _start_hard_test(self):
         if self.hardware_test_running:
             return
         logger.info("starting hardware test")
@@ -549,7 +661,8 @@ class RcpCore:
         self.events.hardware_test_started()
 
     @put_to_algo
-    def stop_hardware_test(self) -> None:
+    @perform_with_callback
+    def stop_hardware_test(self, *, callback: OkCallback = void_ok_callback) -> None:
         if not self.hardware_test_running:
             return
         logger.info("stopping hardware test")
