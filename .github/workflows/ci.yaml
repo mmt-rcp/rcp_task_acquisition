@@ -89,6 +89,11 @@ jobs:
         # we use requirements.txt so have higher cache reuse.
         cache-dependency-path: |
           requirements.txt
+    - name: Linux capp
+      if: matrix.os != 'windows-latest'
+      shell: bash
+      run: |
+        sudo setcap 'cap_sys_nice=eip' "$(readlink -f $(which python))"
     - name: Preconfig pip
       shell: bash
       run: |

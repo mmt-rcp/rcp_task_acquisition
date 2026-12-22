@@ -31,7 +31,6 @@ class CameraCommand(str, enum.Enum):
     GET_EXPOSURE = "getExposure"
     SET_BALANCE = "setBalance"
     GET_BALANCE = "getBalance"
-    TRIG_OFF = "TrigOff"  # not implemented !!
 
 
 class CamCtx:
@@ -47,7 +46,6 @@ class CamCtx:
     aqH: int
     frameSml: np.ndarray
     camStr: str = ""
-    method: str = "none"
     file_path: str = ""
     current_exposure_time: float = 0
     max_exposure: float = 0
@@ -99,7 +97,6 @@ class multiCam_DLC_Cam(ProcessWithLogging):
             CameraCommand.SET_EXPOSURE: self._cmd_setExposure,
             CameraCommand.SET_BALANCE: self._cmd_setBalance,
             CameraCommand.RELEASE: self._cmd_Release,
-            CameraCommand.TRIG_OFF: self._cmd_TrigOff,
             CameraCommand.STOP: self._cmd_Stop,
             CameraCommand.RECORD_PREP: self._cmd_recordPrep,
         }
@@ -185,21 +182,32 @@ class multiCam_DLC_Cam(ProcessWithLogging):
             raise RuntimeError("cam not created")
         return cam
 
-    def _handle_cmd(self, ctx, msg):
+    def _handle_cmd(self, ctx, raw):
+        if isinstance(raw, CameraCommand):
+            msg = raw
+            args = kwargs = None
+        else:
+            msg, args, kwargs = raw
         logger.notice("Executing %s", msg)
         handle = self._command_handlers.get(msg, None)  # type: ignore
         if handle is None:
             logger.warning("Unhandled command: %s", msg)
             return
         try:
-            handle(ctx)
+            if args is None and kwargs is None:
+                handle(ctx)
+            elif args is None:
+                handle(ctx, **kwargs)
+            elif kwargs is None:
+                handle(ctx, *args)
+            else:
+                handle(ctx, *args, **kwargs)
         except Exception as err:
             logger.exception("failed executing %s: %s", msg, err)
             if msg != CameraCommand.UPDATE_SETTINGS:
                 self._put_response("done-failed")
 
     def _init_spin(self, ctx: CamCtx) -> None:
-        ctx.method = "none"
         system = ctx.system = PySpin.System.GetInstance()
         cam_list = ctx.cam_list = system.GetCameras()
         cam = cam_list.GetBySerial(self._cam_settings.serial)
@@ -327,11 +335,9 @@ class multiCam_DLC_Cam(ProcessWithLogging):
         cam.BeginAcquisition()
         if ctx.ismaster or ctx.isunconnected:
             self.frm.value = 0
-            data = self._get_data(timeout=3)
-            logger.debug("master got data: %s", data)
             cam.TriggerMode.SetValue(PySpin.TriggerMode_Off)
+            logger.verbose("set TriggerMode_Off")
 
-        p0 = time.perf_counter()
         img_count_idx = -1
 
         async_writer = self.async_writer
@@ -468,19 +474,15 @@ class multiCam_DLC_Cam(ProcessWithLogging):
         self._put_response("done")
         logger.success("successfully stopped acquisition")
 
-    def _cmd_TrigOff(self, ctx: CamCtx) -> None:
-        pass  # TODO
-
-    def _cmd_updateSettings(self, ctx: CamCtx) -> None:
+    def _cmd_updateSettings(self, ctx: CamCtx, crop: bool = False) -> None:
         try:
             self._cmd_updateSettings_part1(ctx)
         except Exception as err:
             logger.exception("update_settings part1 failed: %s", err)
-            self._put_response("done-failed", timeout=1)
+            self._put_response((0, 0), timeout=1)
             return
-        self._put_response("done")
         try:
-            self._cmd_updateSettings_part2(ctx)
+            self._cmd_updateSettings_part2(ctx, crop=crop)
         except Exception as err:
             logger.exception("update_settings part1 failed: %s", err)
             self._put_response((30, 30), timeout=1)
@@ -600,16 +602,14 @@ class multiCam_DLC_Cam(ProcessWithLogging):
 
         # cam.AdcBitDepth.SetValue(PySpin.AdcBitDepth_Bit8)
 
-    def _cmd_updateSettings_part2(self, ctx: CamCtx) -> None:
-        method = self._get_data(timeout=3)
-        logger.debug("received method: %s ; prev=%s", method, ctx.method)
-        ctx.method = method
+    def _cmd_updateSettings_part2(self, ctx: CamCtx, *, crop: bool = False) -> None:
+        logger.debug("received crop=%s", crop)
         cam = self._validate_cam(ctx.cam)
         cam_cfg = self._cam_config
         nodemap = cam.GetNodeMap()
         node_width = PySpin.CIntegerPtr(nodemap.GetNode("Width"))
         node_height = PySpin.CIntegerPtr(nodemap.GetNode("Height"))
-        if method == "crop":
+        if crop:
             roi = self.frmdim
             logger.debug("roi: %s", self.frmdim)
             ctx.record_frame_rate = self.framerate  # int(user_cfg['cam_config']['framerate'])

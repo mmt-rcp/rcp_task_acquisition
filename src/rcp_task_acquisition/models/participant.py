@@ -5,9 +5,10 @@ import typing
 ParticipantIdType: typing.TypeAlias = str
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(kw_only=True)
 class Participant:
     id: ParticipantIdType = ""
+    age: int = 0
     first_name: str = ""
     last_name: str = ""
     diagnosis: str = ""

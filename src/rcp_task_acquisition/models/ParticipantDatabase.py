@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import typing
 from pathlib import Path
 
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType
@@ -15,7 +16,13 @@ class ParticipantDatabase:
         self.connection: sqlite3.Connection | None = None
         self.cursor: sqlite3.Cursor = None  # type: ignore
 
-    def connect(self, filepath: Path, filename):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+
+    def connect(self, filepath: Path, filename: str = "participants.db") -> None:
         db_path = Path(filepath)
         db_path.mkdir(parents=True, exist_ok=True)
         file = os.path.join(db_path, filename)
@@ -36,14 +43,35 @@ class ParticipantDatabase:
         conn.commit()
 
     def get_participants_list(self) -> list[Participant]:
-        select = "SELECT ParticipantId AS id, FirstName AS first_name, LastName AS last_name FROM Participants;"
+        select = """
+        SELECT 
+            ParticipantId AS id, 
+            FirstName AS first_name, 
+            LastName AS last_name,
+            Diagnosis AS diagnosis, 
+            Age AS age
+        FROM Participants
+        """
         query = self.cursor.execute(select)
         col_names = [d[0] for d in query.description]
-        participants = [
-            Participant(**dict((col_names[i], r[i]) for i in range(len(col_names))))
-            for r in query.fetchall()
-        ]
-        return participants
+        patients = []
+        for row in query.fetchall():
+            try:
+                kw = dict((col_names[i], row[i]) for i in range(len(col_names)))
+                patient = Participant(**kw)
+            except Exception as err:
+                logger.error("Could not create patient: %s", err)
+                continue
+            age = typing.cast(str, typing.cast(object, patient.age))
+            if age.isnumeric():
+                patient.age = int(age)
+            else:
+                logger.warning(
+                    "Invalid age for patient %s: %s ; patient age will be 0", patient.id, age
+                )
+                patient.age = 0
+            patients.append(patient)
+        return patients
 
     def remove_participant(self, participant_id: ParticipantIdType) -> None:
         assert self.connection is not None
@@ -51,38 +79,63 @@ class ParticipantDatabase:
         self.cursor.execute(remove, (participant_id,))
         self.connection.commit()
 
-    def add_participant(self, participant_id, first_name, last_name, age, diagnosis):
+    def add_participant(
+        self,
+        participant_id: ParticipantIdType,
+        first_name: str,
+        last_name: str,
+        age: int,
+        diagnosis: str,
+    ):
         assert self.connection is not None
-        row_str = ""
-        col_str = "ParticipantId"
-        row_str += "'" + participant_id + "'"
-
-        if first_name != "":
-            row_str += ",'" + first_name + "'"
-            col_str += ",FirstName"
-        if last_name != "":
-            row_str += ",'" + last_name + "'"
-            col_str += ",LastName"
-        if age != "":
-            row_str += ",'" + age + "'"
-            col_str += ",Age"
-        if diagnosis != "":
-            row_str += ",'" + diagnosis + "'"
-            col_str += ",Diagnosis"
-
-        insert = f"INSERT INTO Participants ({col_str}) VALUES ({row_str});"
+        query = """
+        INSERT INTO Participants (
+            ParticipantId,
+            FirstName,
+            LastName,
+            Age,
+            Diagnosis
+        ) VALUES (?, ?, ?, ?, ?) 
+        """
+        s_age = str(age)  # given current db have been created with VARCHAR age
+        args = (participant_id, first_name, last_name, s_age, diagnosis)
 
         try:
-            self.cursor.execute(insert)
+            self.cursor.execute(query, args)
             self.connection.commit()
-            logger.info("sucessfully added row to DB")
+            logger.debug("successfully added row to DB")
             return True, participant_id
-        except Exception as e:
-            logger.info("error adding to db: %s", e)
+        except Exception as err:
+            logger.error("error adding to db: %s", err)
             return False, ""
 
+    def update_patient(self, patient: Participant) -> None:
+        assert self.connection is not None
+        update = """
+        UPDATE Participants
+        SET
+            FirstName = ?,
+            LastName = ?,
+            Age = ?,
+            Diagnosis = ?
+        WHERE ParticipantId = ?
+        """
+        args = (
+            patient.first_name,
+            patient.last_name,
+            patient.age,
+            patient.diagnosis,
+            patient.id,
+        )
+        self.cursor.execute(update, args)
+        self.connection.commit()
+        logger.debug("patient %s updated to db", patient.id)
+
     def close(self):
-        self.cursor.close()
-        if self.connection is not None:
-            self.connection.close()
+        cursor = self.cursor
+        if cursor is not None:
+            self.cursor.close()
+        conn = self.connection
+        if conn is not None:
+            conn.close()
             self.connection = None
