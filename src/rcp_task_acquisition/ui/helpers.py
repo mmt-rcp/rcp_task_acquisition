@@ -3,7 +3,7 @@ import functools
 import threading
 from typing import Callable
 
-from PySide6.QtWidgets import QMainWindow, QFrame
+from PySide6.QtWidgets import QMainWindow, QFrame, QWidget
 from PySide6.QtCore import QObject, Signal, Slot, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6 import QtGui, QtWidgets, QtCore
@@ -35,7 +35,7 @@ def center_window(window: QtWidgets.QMainWindow | QtWidgets.QFrame, screen=None)
     window.move(cp - window.rect().center())
 
 
-def center_window_on_patient_screen(window: QMainWindow | QFrame, proportion=(0.5, 0.5)):
+def center_window_on_patient_screen(window: QMainWindow | QFrame, proportion=(0.5, 0.5)) -> None:
     screens = QtGui.QGuiApplication.screens()
     screens = sorted(screens, key=lambda s: s.size().width(), reverse=True)
     patient_screen: QtGui.QScreen = screens[0]

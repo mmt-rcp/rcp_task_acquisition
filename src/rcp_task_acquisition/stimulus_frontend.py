@@ -12,13 +12,12 @@ from PySide6.QtCore import Qt, QPointF
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QGraphicsRectItem
 
 import pyqtgraph as pg
-from pyqtgraph import ViewBox
 from pyqtgraph import PlotItem
 
 from rcp_task_acquisition.algo import Algo, put_to_algo
 from rcp_task_acquisition.shared import RcpSharedState
 from rcp_task_acquisition.sound import play_wave
-from rcp_task_acquisition.ui.helpers import call_on_gui
+from rcp_task_acquisition.ui.helpers import call_on_gui, center_window_on_patient_screen
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithCommands
 
@@ -30,10 +29,9 @@ def get_stimulus_task_class(task_code) -> type["StimulusBase"]:
     return task_mod.StimulusTask
 
 
-class StimulusWindow(QWidget):
-    def __init__(self) -> None:
-        super().__init__()
-
+class StimulusWindow(QtWidgets.QWidget):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
         # 1. Remove all Qt layout margins and widget borders
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -94,6 +92,10 @@ class StimulusWindow(QWidget):
         square.setPos(margin, margin)
         square.hide()
         return square
+
+    def show(self, /) -> None:
+        center_window_on_patient_screen(self, proportion=(1, 1))
+        super().show()
 
 
 class StimulusBase:
@@ -289,25 +291,21 @@ class StimulusFrontend(ProcessWithCommands):
         algo = Algo()
         algo.start_algo_thread()
         window = StimulusWindow()
+        window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+        #
         runner = self._runner = StimulusRunner(app, window, self._shared)
         runner.add_exit_condition(lambda: self._exit_requested)
         #
-        screens = sorted(app.screens(), key=lambda s: s.size().width(), reverse=True)
-        patient_screen = screens[0]
-        window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
-        window.setScreen(patient_screen)
-        geo = patient_screen.availableGeometry()
-        window.setGeometry(geo)
-        window.showFullScreen()
-        logger.info("running stimulus frontend: geo=%s", geo)
-        if len(screens) <= 1:
-            window.hide()
-
-        while not self._exit_requested:
-            runner.run()
-
-        algo.stop_algo_thread()
-        logger.debug("exiting stimulus frontend")
+        screens = QtGui.QGuiApplication.screens()
+        if len(screens) > 1:
+            window.show()
+        #
+        try:
+            while not self._exit_requested:
+                runner.run()
+        finally:
+            algo.stop_algo_thread()
+            logger.debug("exiting stimulus frontend")
 
     @property
     def window(self):
