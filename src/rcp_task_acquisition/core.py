@@ -209,12 +209,12 @@ class RcpCore:
 
     @property
     def patient_database_path(self) -> Path:
-        return self._ctx.base_dir.joinpath("database")
+        return self._ctx.run_dir.joinpath("database")
 
     @property
     def _patients_db(self) -> ParticipantDatabase:
         db = ParticipantDatabase()
-        db.connect(self._ctx.base_dir)
+        db.connect(self.patient_database_path)
         return db
 
     @property
