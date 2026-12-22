@@ -29,9 +29,19 @@ def get_stimulus_task_class(task_code) -> type["StimulusBase"]:
     return task_mod.StimulusTask
 
 
-class StimulusWindow(QtWidgets.QWidget):
+class StimulusWindow(QtWidgets.QFrame):
+    """Main Stimulus "window" class"""
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+
+        self.setWindowFlags(
+            Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.BypassWindowManagerHint
+        )
+
         # 1. Remove all Qt layout margins and widget borders
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -46,17 +56,6 @@ class StimulusWindow(QtWidgets.QWidget):
 
         # 3. Add a PlotItem with zero padding and disable user interaction
         self.plot: PlotItem = graphics_layout.addPlot()
-        # Use addViewBox() for an axes-free image, or addPlot() if you want axes
-        # self.view_box: ViewBox = graphics_layout.addViewBox(lockAspect=True, enableMenu=False)
-        # view_box = self.view_box
-        # view_box.setMouseEnabled(x=False, y=False)
-        # view_box.setDefaultPadding(0)
-        # view_box.invertY()
-        # view_box.setPos(QPointF(0, 0))
-
-        # Example 2D/RGB image array: (height, width) or (height, width, 3/4)
-        # image_data = np.zeros((200, 300, 3), dtype=np.uint8)
-        # image_data[40:140, 60:200] = [255, 255, 255]
 
         self.plot.setContentsMargins(0, 0, 0, 0)
         self.plot.vb.setDefaultPadding(0.0)
@@ -74,9 +73,9 @@ class StimulusWindow(QtWidgets.QWidget):
         # self.plot.setYRange(-1.2, 1.2, padding=0)
 
         # 6. Plot the white square at the top-left corner
-        self.top_left_square = self._add_top_left_square(size=200)
+        self.top_left_square = self._add_top_left_square(size=150)
 
-    def _add_top_left_square(self, size=80, margin=0):
+    def _add_top_left_square(self, size=80, margin=0) -> QGraphicsRectItem:
         """
         Draws a fixed-pixel white square at the top-left corner of the widget.
 
@@ -94,8 +93,22 @@ class StimulusWindow(QtWidgets.QWidget):
         return square
 
     def show(self, /) -> None:
-        center_window_on_patient_screen(self, proportion=(1, 1))
-        super().show()
+        # center_window_on_patient_screen(self, proportion=(1, 1))
+
+        # 1. Clear previous window state so Qt re-applies fullscreen cleanly
+        self.setWindowState(Qt.WindowState.WindowNoState)
+
+        # 2. Match exact screen geometry (covers taskbar even if DWM lags)
+        screens = QtGui.QGuiApplication.screens()
+        screens = sorted(screens, key=lambda s: s.size().width(), reverse=True)
+        # screen = self.screen() or QApplication.primaryScreen()
+        patient_screen: QtGui.QScreen = screens[0]
+        if len(screens) > 1:
+            self.setGeometry(patient_screen.geometry())
+            self.showFullScreen()
+            # 3. Show fullscreen, raise, and force Windows focus/activation
+        else:
+            super().show()
 
 
 class StimulusBase:
@@ -125,7 +138,7 @@ class StimulusBase:
 class StimulusRunner:
     hardware_test_patch_delay = 5
 
-    def __init__(self, app, window: StimulusWindow, shared: RcpSharedState) -> None:
+    def __init__(self, app: QApplication, window: StimulusWindow, shared: RcpSharedState) -> None:
         self.window = window
         self._shared = shared
         self._app = app
@@ -189,7 +202,11 @@ class StimulusRunner:
             if action is None:
                 # self._exit_conditions.append(lambda: False)
                 return
-            action()
+            try:
+                action()
+            except Exception as err:
+                name = getattr(action, "__name__", action)
+                logger.warning("action %s failed: %s ; but continuing", name, err, exc_info=True)
         self._app.processEvents()
 
     def run(self):
@@ -202,6 +219,8 @@ class StimulusRunner:
             p_before = time.perf_counter()
             self._check_ui_actions(timeout=0 if p_after - p_before > 0.002 else 0.001)
             p_after = time.perf_counter()
+            if p_after - p_before < 0.002:
+                time.sleep(0.001)
 
     def start_hardware_test(self) -> None:
         if self._trial_running:
@@ -227,7 +246,7 @@ class StimulusRunner:
         task_cls = get_stimulus_task_class(self.task_code)
         stim = task_cls(self)
         self._stimulus = stim
-        logger.notice("initialized stimulus %s", task_cls)
+        logger.notice("initialized stimulus %s", task_cls.__name__)
 
     def run_trial(self, state) -> None:
         if self._trial_running:
@@ -286,7 +305,7 @@ class StimulusFrontend(ProcessWithCommands):
         super().__init__()
 
     def run(self) -> None:
-        sys.argv[0] = "RcpPatientMonitor"  # self.__class__.__name__
+        sys.argv[0] = "RcpPatientMonitor"
         app = QApplication(sys.argv)
         algo = Algo()
         algo.start_algo_thread()
@@ -355,12 +374,27 @@ def main():
     app = QtGui.QGuiApplication.instance()
     if app is None:
         app = QtWidgets.QApplication(sys.argv)
-    screens = sorted(app.screens(), key=lambda s: s.size().width(), reverse=True)
-    patient_screen = screens[0]
     window = StimulusWindow()
-    window.keyPressEvent = lambda e: window.close()
-    # window.resize(800, 400)
-    window.showFullScreen()
+    window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+    timer = QtCore.QTimer()
+    timer.setSingleShot(True)
+    timer.setInterval(2000)
+    timer.timeout.connect(lambda: window.show())
+
+    def key_pressed(event: QtGui.QKeyEvent, orig=window.keyPressEvent):
+        match event.key():
+            case Qt.Key.Key_Escape:
+                window.close()
+            case _ as key:
+                match event.text():
+                    case "h":
+                        if window.isVisible():
+                            window.hide()
+                            timer.start()
+                        else:
+                            window.show()
+
+    window.keyPressEvent = key_pressed
     window.show()
     ret = -1
     try:
