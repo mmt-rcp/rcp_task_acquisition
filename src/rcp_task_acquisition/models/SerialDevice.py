@@ -59,6 +59,7 @@ class SerialDevice:
     def close(self) -> None:
         ser_dev = self.ser
         if ser_dev is not None:
+            logger.info("closing connection to device %s", ser_dev.name)
             ser_dev.close()
             self.ser = None
 
