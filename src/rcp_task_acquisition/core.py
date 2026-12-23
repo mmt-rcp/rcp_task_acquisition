@@ -294,7 +294,7 @@ class RcpCore:
     def set_administrator(self, administrator_id: str) -> None:
         prev, self._administrator_id = self._administrator_id, administrator_id
         if prev != self._administrator_id:
-            self.events.administrator_changed(administrator_id)
+            self.events.admin_id_changed(administrator_id)
 
     def select_patient(self, patient: Participant | None) -> None:
         prev, self._selected_patient = self._selected_patient, patient
@@ -425,7 +425,7 @@ class RcpCore:
         )
         self._serial_dev.init_serial()
         self._state = CoreState.TASK_LAUNCHED
-        self._task_run_ctx = RcpTaskContext(
+        task_ctx = self._task_run_ctx = RcpTaskContext(
             patient=patient,
             task_code=task_code,
             cameras=cams_cfg,
@@ -444,6 +444,8 @@ class RcpCore:
         #
         self._prepare_session()
         self._stimulus_frontend.set_task(task_code)
+        if task_ctx.is_calibration():
+            self.show_patient_cameras()
         #
         self.events.task_launched(task_code)
         self.events.task_configured(cams_cfg, task_hard_cfg)
@@ -618,7 +620,7 @@ class RcpCore:
     def exit_task(self, *, callback: OkCallback = void_ok_callback, task_notes: str = "") -> None:
         logger.info("exiting task")
         if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
-            has_sessions = self._task_run_ctx.sessions_cnt > 0
+            has_sessions = self._task_run_ctx.sessions_cnt > 0 and self._task_run_ctx.trials_cnt > 0
             self.stop_task()
         else:
             has_sessions = False
@@ -626,6 +628,7 @@ class RcpCore:
             self.stop_hardware_test()
         self._labjack.stop_labjack()  # nb: after stop_hardware_test() on purpose.
         self._task_exiting = has_sessions
+        self.hide_patient_cameras()  # always
         if not has_sessions:
             self._state = CoreState.IDLE
             logger.info("exited task")
@@ -679,7 +682,8 @@ class RcpCore:
             self._labjack.stop_labjack()
         self._cams_front.stopAq()
         # self._serial_dev.close()  keeping connected
-        self.hide_patient_cameras()  # always
+        if not self._task_run_ctx.is_calibration():
+            self.hide_patient_cameras()  # always
         self.hardware_test_running = False
         self.events.hardware_test_stopped()
 

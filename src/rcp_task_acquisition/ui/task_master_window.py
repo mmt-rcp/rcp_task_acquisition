@@ -220,6 +220,10 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         task_widget.ui.trial_inner_widget.hide()
         task_widget.ui.begin_stop_trial_button.hide()
         task_widget.on_task_launched()
+        if self._core.task_run_ctx.is_calibration():
+            ui.start_task_button.hide()
+        else:
+            ui.start_task_button.show()
         center_window(self)
         self.show()
 
@@ -284,9 +288,20 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui = self.ui
         with signals_blocked(ui.hardware_test_button) as elem:
             elem.setChecked(True)
-        ui.patient_cams_view_button.setEnabled(True)
-        ui.patient_cams_view_button.show()
+        if not self._core.task_run_ctx.is_calibration():
+            ui.patient_cams_view_button.setEnabled(True)
+            ui.patient_cams_view_button.show()
         self.task_ui.begin_stop_trial_button.setEnabled(False)
+
+    @call_on_gui
+    def _on_hardware_test_stopped(self):
+        self._timer_cams_update.stop()
+        ui = self.ui
+        with signals_blocked(ui.hardware_test_button) as elem:
+            elem.setChecked(False)
+        self.task_ui.begin_stop_trial_button.setEnabled(True)
+        ui.patient_cams_view_button.setEnabled(False)
+        ui.patient_cams_view_button.hide()
 
     def _on_patient_cams_toggle(self, toggled: bool):
         (self._patient_cams_view.show if toggled else self._patient_cams_view.hide)()
@@ -302,17 +317,6 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     @call_on_gui
     def _on_patient_cams_hidden(self):
         self._on_patient_cams_toggle(False)
-
-    @call_on_gui
-    def _on_hardware_test_stopped(self):
-        self._timer_cams_update.stop()
-        ui = self.ui
-        with signals_blocked(ui.hardware_test_button) as elem:
-            elem.setChecked(False)
-        ui.patient_cams_view_button.setEnabled(False)
-        ui.patient_cams_view_button.hide()
-        self.task_ui.begin_stop_trial_button.setEnabled(True)
-        self._patient_cams_view.hide()
 
     def _begin_stop_trial(self):
         toggled = self._task_widget.ui.begin_stop_trial_button.isChecked()

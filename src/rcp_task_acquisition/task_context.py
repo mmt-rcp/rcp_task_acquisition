@@ -28,3 +28,6 @@ class RcpTaskContext:
     sess_dir: Path = Path()
     path_base: str = ""
     metapath: Path = Path()
+
+    def is_calibration(self) -> bool:
+        return self.task_code.startswith("calibrate_")
