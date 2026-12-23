@@ -222,11 +222,11 @@ class RcpCore:
         return self._task_run_ctx
 
     @property
-    def session_count(self) -> int:
+    def session_nbr(self) -> int:
         return self._task_run_ctx.session_nbr
 
     @property
-    def trial_count(self) -> int:
+    def trial_nbr(self) -> int:
         return self._task_run_ctx.trial_nbr
 
     @property
@@ -528,7 +528,7 @@ class RcpCore:
             self._cams_front.start_recording(
                 task_ctx.base_dir, task_ctx.sess_dir, task_ctx.path_base, task_ctx.trial_nbr
             )
-            self._serial_dev.begin_streaming(self.session_count, self.trial_count)
+            self._serial_dev.begin_streaming(self.session_nbr, self.trial_nbr)
         with self._stimulus_frontend.set_wait_command_completed(True, timeout=5):
             self._stimulus_frontend.start_trial(task_state)
         self._state = CoreState.TASK_TRIAL_RUNNING
