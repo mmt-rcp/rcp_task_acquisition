@@ -61,6 +61,7 @@ class ConfirmDialog(QtWidgets.QDialog):
     def ask(cls, message, parent=None, **kwargs):
         """Show the dialog. Returns (confirmed, text)."""
         dialog = cls(message, parent=parent, **kwargs)
+        center_window(dialog)
         ret = dialog.exec()
         return ret == 1, dialog.value()
 
@@ -199,6 +200,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         self._task_code = task_code
         self._task_widget = task_widget
         task_widget.ui.begin_stop_trial_button.clicked.connect(self._begin_stop_trial)
+        self.update()
         return task_widget
 
     @call_on_gui
@@ -250,7 +252,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     def _on_task_stopped(self):
         ui = self.ui
         task_ctx = self._core.task_run_ctx
-        if task_ctx.sessions_cnt > 0 and task_ctx.trial_nbr > 0:
+        if task_ctx.sessions_cnt > 0 and task_ctx.trials_cnt > 0:
             ok, notes = ConfirmDialog.ask(f"Do you want to save/keep task results ?")
             discard = not ok
             if ok:

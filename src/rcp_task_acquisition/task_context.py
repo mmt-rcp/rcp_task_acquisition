@@ -15,9 +15,10 @@ class RcpTaskContext:
     task_code: str = ""
     notes: str = ""
     sessions_cnt: int = 0
+    trials_cnt: int = 0
     start_time: datetime.datetime = dataclasses.field(default_factory=datetime.datetime.now)
     session_nbr: int = -1
-    trial_nbr: int = 0
+    trial_nbr: int = 1
     cameras: CamerasDictConfig = dataclasses.field(default_factory=CamerasDictConfig)
     hardware: HardwareDictConfig = dataclasses.field(default_factory=HardwareDictConfig)
     class_config: TaskTrialClassConfig = dataclasses.field(default_factory=lambda: no_task_config)
@@ -27,8 +28,3 @@ class RcpTaskContext:
     sess_dir: Path = Path()
     path_base: str = ""
     metapath: Path = Path()
-
-    def reset(self):
-        self.sessions_cnt = 0
-        self.session_nbr = -1
-        self.trial_nbr = 0

@@ -459,10 +459,13 @@ class RcpCore:
         self._serial_dev.init_serial()
         self._start_labjack()
         self._state = CoreState.TASK_RUNNING
-        self._stimulus_frontend.start_task()
+        with self._stimulus_frontend.set_wait_command_completed(True, timeout=5):
+            self._stimulus_frontend.start_task()
         logger.info("started task: %s", selected)
         task_ctx = self._task_run_ctx
         task_ctx.sessions_cnt += 1
+        task_ctx.trial_nbr = 1
+        task_ctx.trials_cnt = 0
         task_ctx.sess_dir.mkdir(parents=True, exist_ok=True)
         meta = file_utils.metadata_template()
         self._create_metadata(meta)
@@ -483,7 +486,6 @@ class RcpCore:
             base_dir = Path(calibrate_path, "CalibrationData", date_string)
             prev_expt_list = [p for p in base_dir.glob("*")]
             file_count = len(prev_expt_list) + 1
-            session_count = file_count
             sess_string = "%s_%03d" % (cls_config.code, file_count)
             sess_dir = Path(base_dir, sess_string)
             if not sess_dir.exists():
@@ -498,7 +500,6 @@ class RcpCore:
                 [v for v in base_dir.glob("*") if v.is_dir()] if base_dir.exists() else []
             )
             file_count = len(prev_expt_list) + 1
-            session_count = file_count
             sess_string = f"{cls_config.path_part}{file_count:03d}"
             sess_dir = Path(base_dir, sess_string)
             path_base = f"{patient.id}_{date_string}_{sess_string}_{unit_ref}"
@@ -506,7 +507,7 @@ class RcpCore:
             metapath = Path(sess_dir, meta_name)
         task_ctx.base_dir = base_dir
         task_ctx.date_string = date_string
-        task_ctx.session_nbr = session_count
+        task_ctx.session_nbr = file_count
         task_ctx.sess_dir = sess_dir
         task_ctx.path_base = path_base
         task_ctx.metapath = metapath
@@ -520,14 +521,15 @@ class RcpCore:
         self.ensure_hardware_running(False)
         task_ctx = self._task_run_ctx
         task_ctx.metapath.parent.mkdir(parents=True, exist_ok=True)
-        task_ctx.trial_nbr += 1
+
         with err_catcher:
             self._cams_front.start_recording(
                 task_ctx.base_dir, task_ctx.sess_dir, task_ctx.path_base, task_ctx.trial_nbr
             )
             self._serial_dev.begin_streaming(self.session_count, self.trial_count)
+        with self._stimulus_frontend.set_wait_command_completed(True, timeout=5):
+            self._stimulus_frontend.start_trial(task_state)
         self._state = CoreState.TASK_TRIAL_RUNNING
-        self._stimulus_frontend.start_trial(task_state)
         logger.info("started trial")
         self.events.trial_started()
 
@@ -540,12 +542,16 @@ class RcpCore:
         callback: OkCallback = void_ok_callback,
     ) -> None:
         self.ensure_state(CoreState.TASK_TRIAL_RUNNING)
+        task_ctx = self._task_run_ctx
+        task_ctx.trial_nbr += 1
+        task_ctx.trials_cnt += 1
         with err_catcher:
             self._serial_dev.end_streaming()
         with err_catcher:
             self._cams_front.stopAq()
         with err_catcher:
-            self._stimulus_frontend.stop_trial()
+            with self._stimulus_frontend.set_wait_command_completed(True, timeout=5):
+                self._stimulus_frontend.stop_trial()
         with err_catcher:
             stimulus_results = self._stimulus_frontend.get_task_results()
             logger.verbose("task stimulus results: %s", stimulus_results)
@@ -627,6 +633,7 @@ class RcpCore:
 
     def _start_labjack(self):
         self._labjack.start_labjack()
+        logger.debug("labjack started")
         # lj_path = self.sess_dir.joinpath(self.path_base + "_labjack.txt")
         # self._labjack.put_csv(lj_path)
         # msg = f"P{self.path_base}x"
