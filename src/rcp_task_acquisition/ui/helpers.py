@@ -3,7 +3,7 @@ import functools
 import threading
 from typing import Callable, TypeVar, Iterator
 
-from PySide6.QtWidgets import QMainWindow, QFrame, QWidget
+from PySide6.QtWidgets import QMainWindow, QFrame, QWidget, QDialog
 from PySide6.QtCore import QObject, Signal, Slot, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6 import QtGui, QtWidgets, QtCore
@@ -28,7 +28,7 @@ def set_enable_group(enabled: bool, parent: QtWidgets.QWidget):
     return acted
 
 
-def center_window(window: QtWidgets.QMainWindow | QtWidgets.QFrame, screen=None):
+def center_window(window: QMainWindow | QFrame | QDialog, screen=None):
     if screen is None:
         screen = QtGui.QGuiApplication.primaryScreen()
     cp = screen.availableGeometry().center()

@@ -1,3 +1,4 @@
+import contextlib
 import functools
 import logging.config
 import multiprocessing
@@ -77,7 +78,6 @@ class ProcessWithLogging(Process):
 
 
 class ProcessWithCommandsThreadLocals(threading.local):
-    ack_event: synchronize.Event | None = None
     wait_ack: bool = False
     wait_ack_timeout: float | None = None
 
@@ -85,6 +85,7 @@ class ProcessWithCommandsThreadLocals(threading.local):
 class ProcessWithCommands(ProcessWithLogging):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, target=self._pre_start_commands_handler, **kwargs)
+        self._wait_event = multiprocessing.Event()
         self._command_queue = multiprocessing.Queue(maxsize=32)
         self._result_queue = multiprocessing.Queue(maxsize=1)
         self._result_send_lock = threading.Lock()
@@ -107,6 +108,18 @@ class ProcessWithCommands(ProcessWithLogging):
         cls.__orig_run = cls.run
         super().__init_subclass__()
 
+    @contextlib.contextmanager
+    def set_wait_command_completed(self, wait: bool, *, timeout: float | None = None):
+        prev_wait = self._locals.wait_ack
+        prev_timeout = self._locals.wait_ack_timeout
+        self._locals.wait_ack = wait
+        self._locals.wait_ack_timeout = timeout
+        try:
+            yield
+        finally:
+            self._locals.wait_ack = prev_wait
+            self._locals.wait_ack_timeout = prev_timeout
+
     @staticmethod
     def relay_to(func=None, *, timeout: float = 1, get_result: bool = False):
         """Decorator to relay (without waiting result) a function call to the process"""
@@ -119,34 +132,33 @@ class ProcessWithCommands(ProcessWithLogging):
                 else:
                     locs = self._locals
                     if locs.wait_ack:
-                        evt = locs.ack_event
-                        if evt is None:
-                            evt = locs.ack_event = multiprocessing.Event()
+                        evt = self._wait_event
                     else:
                         evt = None
                     data = (
                         func.__name__,
                         (args, None if len(kwargs) == 0 else kwargs),
-                        evt,
+                        evt is not None,
                         get_result,
                     )
-                    if evt is not None:
-                        evt.clear()
+                    with self._result_send_lock:
+                        if evt is not None:
+                            evt.clear()
 
-                    self._command_queue.put(data, timeout=timeout)
-                    if evt is not None:
-                        if not evt.wait(locs.wait_ack_timeout):
-                            logger.warning(
-                                "timeout wait ack on %s ; but continuing anyway", func.__name__
-                            )
-                    if get_result:
-                        raw = self._result_queue.get(timeout=timeout)
-                        tag, res, err = raw
-                        if tag != func.__name__:
-                            raise RuntimeError(f"invalid response tag: {tag}")
-                        if err is not None:
-                            raise RuntimeError(f"remote {tag} call error: {err}")
-                        return res
+                        self._command_queue.put(data, timeout=timeout)
+                        if evt is not None:
+                            if not evt.wait(locs.wait_ack_timeout):
+                                logger.warning(
+                                    "timeout wait ack on %s ; but continuing anyway", func.__name__
+                                )
+                        if get_result:
+                            raw = self._result_queue.get(timeout=timeout)
+                            tag, res, err = raw
+                            if tag != func.__name__:
+                                raise RuntimeError(f"invalid response tag: {tag}")
+                            if err is not None:
+                                raise RuntimeError(f"remote {tag} call error: {err}")
+                            return res
                     return None
 
             return wrapped
@@ -220,7 +232,7 @@ class ProcessWithCommands(ProcessWithLogging):
             finally:
                 if get_result:
                     self._result_queue.put((cmd, res, None if save_err is None else str(save_err)))
-                if evt is not None:
-                    evt.set()
-
+                if evt:
+                    self._wait_event.set()
+        # end while
         self._exit_requested = True
