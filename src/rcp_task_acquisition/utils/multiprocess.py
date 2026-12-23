@@ -5,6 +5,7 @@ import multiprocessing
 import multiprocessing.queues as mp_queues
 import os
 import queue
+import signal
 import threading
 from multiprocessing import Process, synchronize
 from typing import Callable
@@ -56,6 +57,7 @@ class ProcessWithLogging(Process):
         else:
             logging.config.dictConfig(log_dict_config)
             install_log_exception_hook()
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         target = self._orig_target
         self._args = args
         self._kwargs = kwargs
