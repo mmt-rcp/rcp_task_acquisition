@@ -332,21 +332,25 @@ class RcpCore:
         prev = self._patients.get(patient.id, None)
         if prev is None:
             logger.info("adding patient: %s", patient)
+            use = "add"
         else:
+            use = "upd"
             logger.info("updating patient: %s", patient)
         self._patients[patient.id] = patient
         if save_db:
             with self._patients_db as db:
-                inserted, patient_id = db.add_participant(
-                    patient.id,
-                    patient.first_name,
-                    patient.last_name,
-                    patient.age,
-                    patient.diagnosis,
-                )
-            if not inserted:
-                raise ValueError("A patient with same id already exists")
-
+                if use == "add":
+                    inserted, patient_id = db.add_participant(
+                        patient.id,
+                        patient.first_name,
+                        patient.last_name,
+                        patient.age,
+                        patient.diagnosis,
+                    )
+                    if not inserted:
+                        raise ValueError("A patient with same id already exists")
+                else:
+                    db.update_patient(patient)
         # self.events.patients_updated()
         self.events.patient_added(patient)
         if select:

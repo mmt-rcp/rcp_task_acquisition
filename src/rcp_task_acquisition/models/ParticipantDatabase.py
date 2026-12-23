@@ -114,20 +114,20 @@ class ParticipantDatabase:
     def update_patient(self, patient: Participant) -> None:
         assert self.connection is not None
         update = """
-        UPDATE Participants
-        SET
-            FirstName = ?,
-            LastName = ?,
-            Age = ?,
-            Diagnosis = ?
-        WHERE ParticipantId = ?
+        INSERT OR REPLACE INTO Participants (
+            ParticipantId,
+            FirstName,
+            LastName,
+            Age,
+            Diagnosis
+        ) VALUES (?, ?, ?, ?, ?) 
         """
         args = (
+            patient.id,
             patient.first_name,
             patient.last_name,
             patient.age,
             patient.diagnosis,
-            patient.id,
         )
         self.cursor.execute(update, args)
         self.connection.commit()

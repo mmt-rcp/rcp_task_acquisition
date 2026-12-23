@@ -20,10 +20,12 @@ def algo():
 def rcp_core(algo, tmp_path):
     base_dir = tmp_path.joinpath("base_dir")
     cfg_dir = base_dir.joinpath("config_files")
+    run_dir = base_dir.joinpath("run_dir")
     ctx = RcpRunContext(
         base_dir=base_dir,
         config_dir=cfg_dir,
         user_config=config.RcpUserConfig(),
+        run_dir=run_dir,
         tasks_config=config.RcpTasksGroupConfig(),
     )
     core = RcpCore(rcp_context=ctx)

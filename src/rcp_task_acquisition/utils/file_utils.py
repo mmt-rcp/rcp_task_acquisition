@@ -86,9 +86,9 @@ def metadata_template() -> ruamel.yaml.CommentedMap:
 
 # Task
     task:
-    task_settings:
     trial_data:
     task_notes:
+    task_settings:
     \n
 
 # Cameras
