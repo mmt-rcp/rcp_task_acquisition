@@ -206,7 +206,8 @@ class ProcessWithCommands(ProcessWithLogging):
                 logger.error("unhandled command: %s", cmd)
                 continue
             logger.notice("executing command %s", cmd)
-            save_err = res = None
+            save_err: BaseException | None = None
+            res = None
             try:
                 res = func(*args) if kwargs is None else func(*args, **kwargs)
             except (SystemExit, KeyboardInterrupt) as err:

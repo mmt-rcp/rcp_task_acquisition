@@ -5,6 +5,7 @@ import queue
 import sys
 import threading
 import time
+import warnings
 from typing import Callable, Any
 
 from PySide6 import QtWidgets, QtGui, QtCore
@@ -133,6 +134,8 @@ class StimulusBase:
 
     def get_results(self) -> dict[str, Any]:
         """Return the current task "full" results"""
+        warnings.warn(f"{self.__class__.__name__} has no get_results", UserWarning)
+        return {}
 
     def play_start_beep(self):
         play_wave(*self.start_beep_params)
