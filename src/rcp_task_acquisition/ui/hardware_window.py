@@ -1,3 +1,5 @@
+import enum
+
 from PySide6 import QtWidgets, QtCore
 
 from .helpers import center_window
@@ -45,7 +47,7 @@ class HardwareWindow(QtWidgets.QMainWindow):
                 hard_names.append(name)
             for name, cam_cfg in cams_cfg.items():
                 if cam_cfg.in_use:
-                    hard_names.append(name)
+                    hard_names.append(name.value if isinstance(name, enum.Enum) else name)
             ctx.tasks_config[core.task_code].settings = hard_names
             config.save_rcp_tasks_config(
                 ctx.tasks_config, ctx.config_dir / constants.DEFAULT_TASKS_CONFIG_FILE_NAME
