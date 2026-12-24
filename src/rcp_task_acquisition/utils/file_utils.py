@@ -1,3 +1,4 @@
+import enum
 import os
 from io import StringIO
 from pathlib import Path
@@ -36,6 +37,11 @@ yaml = ruamel.yaml.YAML()
 # we'll see if we want/need represent numpy array or not.
 yaml.Representer.add_representer(numpy.float64, represent_numpy_float64)
 yaml.Representer.add_representer(numpy.int64, represent_numpy_int64)
+
+
+yaml.Representer.add_multi_representer(
+    enum.Enum, lambda dumper, data: dumper.represent_data(data.value)
+)
 
 
 def write_metadata(data: dict[str, Any], file_path: str | Path) -> None:
