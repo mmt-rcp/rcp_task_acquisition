@@ -548,6 +548,7 @@ class RcpCore:
         callback: OkCallback = void_ok_callback,
     ) -> None:
         self.ensure_state(CoreState.TASK_TRIAL_RUNNING)
+        logger.info("stopping trial")
         task_ctx = self._task_run_ctx
         task_ctx.trial_nbr += 1
         task_ctx.trials_cnt += 1
@@ -581,6 +582,7 @@ class RcpCore:
     @put_to_algo
     @perform_with_callback
     def stop_task(self, *, callback: OkCallback = void_ok_callback) -> None:
+        logger.info("stopping task")
         if self._state == CoreState.TASK_TRIAL_RUNNING:
             with err_catcher:
                 self.stop_trial()
@@ -622,10 +624,12 @@ class RcpCore:
     @put_to_algo
     @perform_with_callback
     def exit_task(self, *, callback: OkCallback = void_ok_callback, task_notes: str = "") -> None:
-        logger.info("exiting task")
+        has_sessions = self._task_run_ctx.sessions_cnt > 0 and self._task_run_ctx.trials_cnt > 0
+        logger.info("exiting task, has_sessions: %s", has_sessions)
         if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
-            has_sessions = self._task_run_ctx.sessions_cnt > 0 and self._task_run_ctx.trials_cnt > 0
             self.stop_task()
+            has_sessions = self._task_run_ctx.sessions_cnt > 0 and self._task_run_ctx.trials_cnt > 0
+            # must get value after stop_task
         else:
             has_sessions = False
         if self.hardware_test_running:

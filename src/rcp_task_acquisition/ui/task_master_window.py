@@ -3,6 +3,7 @@ import numpy as np
 from PySide6 import QtWidgets, QtCore
 from PySide6.QtWidgets import QDialogButtonBox
 
+from rcp_task_acquisition.algo import put_to_algo
 from rcp_task_acquisition.core import RcpCore, CoreState
 from rcp_task_acquisition.ui.cameras_widget import CamerasWidget, PatientCamerasView
 from rcp_task_acquisition.ui.helpers import center_window, call_on_gui, signals_blocked
@@ -254,8 +255,9 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
 
     @call_on_gui
     def _on_task_stopped(self):
-        ui = self.ui
         task_ctx = self._core.task_run_ctx
+        logger.debug("on task stopped: %s %s", task_ctx.sessions_cnt, task_ctx.trials_cnt)
+        ui = self.ui
         if task_ctx.sessions_cnt > 0 and task_ctx.trials_cnt > 0:
             ok, notes = ConfirmDialog.ask(f"Do you want to save/keep task results ?")
             discard = not ok
@@ -272,6 +274,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         ui.start_task_button.setText("Start Task")
         self._task_widget.on_task_stopped()
         if self._core.task_exiting:
+            logger.debug("task_exiting -> exit_task")
             self._core.exit_task()
 
     @call_on_gui
