@@ -1,9 +1,11 @@
+import contextlib
 import functools
 import logging.config
 import multiprocessing
 import multiprocessing.queues as mp_queues
 import os
 import queue
+import signal
 import threading
 from multiprocessing import Process, synchronize
 from typing import Callable
@@ -25,6 +27,8 @@ def void_run_no_target(self):
 class ProcessWithLogging(Process):
     __orig_run: Callable
 
+    default_daemon: bool = True
+
     @classmethod
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
@@ -35,10 +39,15 @@ class ProcessWithLogging(Process):
         else:
             del cls.run
 
-    def __init__(self, *args, target: Callable | None = None, **kwargs) -> None:
+    def __init__(
+        self, *args, target: Callable | None = None, name: str | None = None, **kwargs
+    ) -> None:
         self._orig_target = target
         kwargs["target"] = self.pre_run
-        super().__init__(*args, **kwargs)
+        kwargs["daemon"] = self.default_daemon
+        if name is None:
+            name = self.__class__.__name__
+        super().__init__(*args, **kwargs, name=name)  # type: ignore
         self._logging_config = make_log_dict_config()
 
     def pre_run(self, *args, **kwargs):
@@ -48,6 +57,7 @@ class ProcessWithLogging(Process):
         else:
             logging.config.dictConfig(log_dict_config)
             install_log_exception_hook()
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         target = self._orig_target
         self._args = args
         self._kwargs = kwargs
@@ -59,9 +69,9 @@ class ProcessWithLogging(Process):
             # before call it.
         # logger.info("target: %s", target)
         # logger.debug("args=%s, kwargs=%s")
-        logger.debug(
-            "%s: starting target=%s args=%s kwargs=%s", self.name, target, self._args, self._kwargs
-        )
+        # logger.debug(
+        #     "%s: starting target=%s args=%s kwargs=%s", self.name, target, self._args, self._kwargs
+        # )
         try:
             target(*args) if kwargs is None else target(*args, **kwargs)
         except BaseException as err:
@@ -70,7 +80,6 @@ class ProcessWithLogging(Process):
 
 
 class ProcessWithCommandsThreadLocals(threading.local):
-    ack_event: synchronize.Event | None = None
     wait_ack: bool = False
     wait_ack_timeout: float | None = None
 
@@ -78,49 +87,88 @@ class ProcessWithCommandsThreadLocals(threading.local):
 class ProcessWithCommands(ProcessWithLogging):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, target=self._pre_start_commands_handler, **kwargs)
+        self._wait_event = multiprocessing.Event()
         self._command_queue = multiprocessing.Queue(maxsize=32)
+        self._result_queue = multiprocessing.Queue(maxsize=1)
+        self._result_send_lock = threading.Lock()
         self._exit_requested = False
         self._locals = ProcessWithCommandsThreadLocals()
 
     def start(self):
         # detach locals temporarily to allow start, thread locals can't be pickled to new process.
         locs, self._locals = self._locals, None
+        thread_lock = self._result_send_lock
+        self._result_send_lock = None
         try:
             super().start()
         finally:
             self._locals = locs
+            self._result_send_lock = thread_lock
 
     @classmethod
     def __init_subclass__(cls) -> None:
         cls.__orig_run = cls.run
         super().__init_subclass__()
 
+    @contextlib.contextmanager
+    def set_wait_command_completed(self, wait: bool, *, timeout: float | None = None):
+        prev_wait = self._locals.wait_ack
+        prev_timeout = self._locals.wait_ack_timeout
+        self._locals.wait_ack = wait
+        self._locals.wait_ack_timeout = timeout
+        try:
+            yield
+        finally:
+            self._locals.wait_ack = prev_wait
+            self._locals.wait_ack_timeout = prev_timeout
+
     @staticmethod
-    def relay_to(func=None, *, timeout=1):
+    def relay_to(func=None, *, timeout: float = 1, get_result: bool = False):
         """Decorator to relay (without waiting result) a function call to the process"""
 
-        def wrapped(self: "ProcessWithCommands", *args, **kwargs):
-            if self.pid == os.getpid():
-                func(self, *args, **kwargs)
-            else:
-                locs = self._locals
-                if locs.wait_ack:
-                    evt = locs.ack_event
-                    if evt is None:
-                        evt = locs.ack_event = multiprocessing.Event()
-                else:
-                    evt = None
-                data = func.__name__, (args, None if len(kwargs) == 0 else kwargs), evt
-                if evt is not None:
-                    evt.clear()
-                self._command_queue.put(data, timeout=timeout)
-                if evt is not None:
-                    if not evt.wait(locs.wait_ack_timeout):
-                        logger.warning(
-                            "timeout wait ack on %s ; but continuing anyway", func.__name__
-                        )
+        def wrapper(func):
 
-        return wrapped
+            def wrapped(self: "ProcessWithCommands", *args, **kwargs):
+                if self.pid == os.getpid():
+                    return func(self, *args, **kwargs)
+                else:
+                    locs = self._locals
+                    if locs.wait_ack:
+                        evt = self._wait_event
+                    else:
+                        evt = None
+                    data = (
+                        func.__name__,
+                        (args, None if len(kwargs) == 0 else kwargs),
+                        evt is not None,
+                        get_result,
+                    )
+                    with self._result_send_lock:
+                        if evt is not None:
+                            evt.clear()
+
+                        self._command_queue.put(data, timeout=timeout)
+                        if evt is not None:
+                            if not evt.wait(locs.wait_ack_timeout):
+                                logger.warning(
+                                    "timeout wait ack on %s ; but continuing anyway", func.__name__
+                                )
+                        if get_result:
+                            raw = self._result_queue.get(timeout=timeout)
+                            tag, res, err = raw
+                            if tag != func.__name__:
+                                raise RuntimeError(f"invalid response tag: {tag}")
+                            if err is not None:
+                                raise RuntimeError(f"remote {tag} call error: {err}")
+                            return res
+                    return None
+
+            return wrapped
+
+        if func is None:
+            return wrapper
+        else:
+            return wrapper(func)
 
     def _pre_start_commands_handler(self) -> None:
         thread = threading.Thread(
@@ -162,7 +210,7 @@ class ProcessWithCommands(ProcessWithLogging):
                 break
             evt: synchronize.Event | None
             try:
-                cmd, (args, kwargs), evt = raw
+                cmd, (args, kwargs), evt, get_result = raw
             except (TypeError, ValueError):
                 logger.error("invalid data: %s ; exiting", raw)
                 break  # don't even try to continue, fatal error.
@@ -172,15 +220,21 @@ class ProcessWithCommands(ProcessWithLogging):
                 logger.error("unhandled command: %s", cmd)
                 continue
             logger.notice("executing command %s", cmd)
+            save_err: BaseException | None = None
+            res = None
             try:
-                func(*args) if kwargs is None else func(*args, **kwargs)
+                res = func(*args) if kwargs is None else func(*args, **kwargs)
             except (SystemExit, KeyboardInterrupt) as err:
+                save_err = err
                 logger.notice("received %s ; exiting", err)
                 break
             except Exception as err:
+                save_err = err
                 logger.exception("failed exec %s: %s", cmd, err)
             finally:
-                if evt is not None:
-                    evt.set()
-
+                if get_result:
+                    self._result_queue.put((cmd, res, None if save_err is None else str(save_err)))
+                if evt:
+                    self._wait_event.set()
+        # end while
         self._exit_requested = True

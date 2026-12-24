@@ -3,6 +3,10 @@
 config_files/
 # should not ignore entire directory where some files are committed.
 
+src/rcp_task_acquisition/ui/ui_*.py
+src/rcp_task_acquisition/ui/tasks/ui_*.py
+# generated ui .py files from .ui
+
 /D:\\RawDataLocal/
 # default output dir
 

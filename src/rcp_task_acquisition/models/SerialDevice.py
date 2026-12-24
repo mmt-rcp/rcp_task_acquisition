@@ -1,3 +1,5 @@
+import platform
+
 import serial
 
 from rcp_task_acquisition.utils.constants import BAUDRATE, WRITE_TIMEOUT
@@ -23,22 +25,29 @@ class SerialDevice:
         return ser_dev
 
     def init_serial(self) -> None:
+        prev = self.ser
+        if prev is not None:
+            self.close()
         ser_dev = None
         self.serSuccess = False
         port = self._port
         if port is not None:
             ser_dev = self._ser_connect(port)
         else:
-            for i in range(2, 10):
-                port = f"COM{i}"
+            r_ports = (2, 10) if platform.system() == "Windows" else (0, 10)
+            for i in range(*r_ports):
+                if platform.system() == "Windows":
+                    port = f"COM{i}"
+                else:
+                    port = f"/dev/ttyACM{i}"
                 logger.verbose("Opening serial port %s", port)
                 ser_dev = self._ser_connect(port)
                 if ser_dev is not None:
-                    self.serSuccess = True
                     break
         if ser_dev is None:
             logger.error("Serial connection failed")
         else:
+            self.serSuccess = True
             self.ser = ser_dev
 
     def write(self, msg: str | bytes):
@@ -47,10 +56,21 @@ class SerialDevice:
             logger.warning("Device not connected, skipped write of %r", msg)
             return
         data = msg.encode() if isinstance(msg, str) else msg
+        logger.debug("writing %s to device", data)
         ser_dev.write(data)
 
     def close(self) -> None:
         ser_dev = self.ser
         if ser_dev is not None:
+            logger.info("closing connection to device %s", ser_dev.name)
             ser_dev.close()
             self.ser = None
+
+    def begin_streaming(self, session_nbr: int, trial_nbr: int) -> None:
+        self.write(f"S{session_nbr}x{trial_nbr}x")
+
+    def end_streaming(self) -> None:
+        self.write("Xx")
+
+    def tense_pulse(self):
+        self.write("A")

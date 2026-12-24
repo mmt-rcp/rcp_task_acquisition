@@ -45,11 +45,14 @@ class Algo:
         cls.algo_thread_queue = (threading.main_thread(), None)
 
     @classmethod
-    def put_to(cls, func, args=(), kwargs=None, *, timeout=0) -> None:
-        algo_q = cls.algo_thread_queue[1]
+    def put_to(cls, func, args=(), kwargs=None, *, timeout=0, inline_if_algo=True) -> None:
+        algo_thread, algo_q = cls.algo_thread_queue
         if algo_q is None:
             raise RuntimeError("algo_thread_queue is None")
         raw = (func, args, kwargs)
+        if threading.current_thread() is algo_thread and inline_if_algo:
+            func(*args) if kwargs is None else func(*args, **kwargs)
+            return
         try:
             algo_q.put(raw, timeout=timeout)
         except queue.Full:
