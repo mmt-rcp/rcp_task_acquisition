@@ -74,3 +74,6 @@ class SerialDevice:
 
     def tense_pulse(self):
         self.write("A")
+
+    def send_path_base(self, path_base: str) -> None:
+        self.write(f"P{path_base}x")
