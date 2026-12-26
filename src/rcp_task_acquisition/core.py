@@ -21,6 +21,7 @@ from rcp_task_acquisition.cameras_frontend import CamerasFrontend
 from rcp_task_acquisition.labjack_frontend import LabJackFrontend
 from rcp_task_acquisition.models.ParticipantDatabase import ParticipantDatabase
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
+from rcp_task_acquisition.models.StimulusThread import StimulusResponse
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
 from rcp_task_acquisition.shared import RcpSharedState
 from rcp_task_acquisition.stimulus_frontend import StimulusFrontend
@@ -136,16 +137,17 @@ class RcpCore:
         self._available_serials: list[str] = []
         self.main_framerate = 0
         #
-        self._message_queue: mp.Queue[Any] = mp.Queue(maxsize=32)
+        shared = self._shared_state = RcpSharedState()
         self._message_handler_thread = threading.Thread(
             target=self._handle_message_queue, daemon=True
         )
         self._message_handler_thread.start()
         #
-        shared = self._shared_state = RcpSharedState()
-        #
         self._serial_dev = SerialDevice()
         self._lj_msg = None
+        self._labjack_tense_sent = False
+        self._labjack_path_base_sent = False
+        self._labjack_path_base_sent_perf_c = False
         self._labjack = LabJackFrontend(
             constants.PLOT_LENGTH,  # todo: pass length from config
             button_pressed=shared.button_pressed,
@@ -160,15 +162,22 @@ class RcpCore:
 
     def _handle_message_queue(self):
         logger.info("starting handling messages")
+        get = self._shared_state.main_message_queue.get
         while True:
             try:
-                raw = self._message_queue.get(timeout=1)
+                raw = get(timeout=1)
             except queue.Empty:
                 continue
             logger.debug("received message: %s", raw)
             if raw is None:
                 break
-            # TODO
+            if isinstance(raw, StimulusResponse):
+                if raw == StimulusResponse.STIMULUS_SELF_EXITED:
+                    self.stop_trial(source=StopTrialSource.STIMULUS)
+                else:
+                    logger.error("unhandled stimulus response: %s", raw)
+            else:
+                logger.error("unhandled stimulus response: %r", raw)
 
     def _create_metadata(self, meta: dict[str, Any]):
         user_cfg = self._ctx.user_config
@@ -267,6 +276,7 @@ class RcpCore:
         self._serial_dev.close()
         self._cams_front.deinitialize()
         self._labjack.stop_labjack()
+        self._shared_state.put_to_main(None)
 
     @property
     def patient_database_path(self) -> Path:
@@ -463,8 +473,8 @@ class RcpCore:
         self.ensure_state(CoreState.TASK_LAUNCHED)
         self._prepare_session()
         self._serial_dev.init_serial()
+        self._labjack_tense_sent = False
         self._start_labjack()
-        self._state = CoreState.TASK_RUNNING
         with self._stimulus_frontend.set_wait_command_completed(True, timeout=5):
             self._stimulus_frontend.start_task()
         logger.info("started task: %s", selected)
@@ -475,6 +485,9 @@ class RcpCore:
         task_ctx.sess_dir.mkdir(parents=True, exist_ok=True)
         meta = file_utils.metadata_template()
         self._create_metadata(meta)
+        csv_path = task_ctx.sess_dir.joinpath(f"{task_ctx.path_base}_labjack.txt")
+        self._labjack.put_csv(csv_path)
+        self._state = CoreState.TASK_RUNNING
         self.events.task_started(selected)
 
     def _prepare_session(self):
@@ -517,7 +530,6 @@ class RcpCore:
         task_ctx.sess_dir = sess_dir
         task_ctx.path_base = path_base
         task_ctx.metapath = metapath
-
         logger.notice("prepared new metapath: %s", metapath)
 
     @put_to_algo
@@ -565,7 +577,7 @@ class RcpCore:
             task_ctx = self._task_run_ctx
             metadata = file_utils.read_metadata(task_ctx.metapath)
             if "trial_data" not in metadata or metadata["trial_data"] is None:
-                logger.warning("no trial data")
+                # logger.warning("no trial data")
                 metadata["trial_data"] = {}
             metadata["trial_data"].update(stimulus_results)
             end_time = datetime.datetime.now()
@@ -624,8 +636,7 @@ class RcpCore:
     @put_to_algo
     @perform_with_callback
     def exit_task(self, *, callback: OkCallback = void_ok_callback, task_notes: str = "") -> None:
-        has_sessions = self._task_run_ctx.sessions_cnt > 0 and self._task_run_ctx.trials_cnt > 0
-        logger.info("exiting task, has_sessions: %s", has_sessions)
+        logger.info("exiting task")
         if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
             self.stop_task()
             has_sessions = self._task_run_ctx.sessions_cnt > 0 and self._task_run_ctx.trials_cnt > 0
@@ -643,24 +654,25 @@ class RcpCore:
             self.events.task_exited()
 
     def _start_labjack(self):
+        self._labjack_tense_sent = False
+        self._labjack_path_base_sent = False
         self._labjack.start_labjack()
         logger.debug("labjack started")
-        # lj_path = self.sess_dir.joinpath(self.path_base + "_labjack.txt")
-        # self._labjack.put_csv(lj_path)
-        # msg = f"P{self.path_base}x"
-        # self._lj_msg = msg
 
     def update_labjack_stream(self):
         ser_dev = self._serial_dev
-        msg = self._lj_msg
-        if msg is None or math.isnan(self._labjack.array_view[-1]):
+        if self._labjack_tense_sent:
             return
-        if not isinstance(msg, float):
-            ser_dev.write(msg)
-            self._lj_msg = time.perf_counter() + 2
-        elif time.perf_counter() >= self._lj_msg:
+        if math.isnan(self._labjack.array_view[-1]):
+            return
+        if not self._labjack_path_base_sent:
+            ser_dev.send_path_base(self._task_run_ctx.path_base)
+            self._labjack_path_base_sent = True
+            self._labjack_path_base_sent = time.perf_counter()
+            return
+        if time.perf_counter() - self._labjack_path_base_sent_perf_c > 2:
             ser_dev.tense_pulse()
-            self._lj_msg = None
+            self._labjack_tense_sent = True
 
     @put_to_algo
     @perform_with_callback

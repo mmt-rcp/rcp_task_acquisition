@@ -1,5 +1,6 @@
 import ctypes
 import multiprocessing as mp
+from typing import Any
 
 
 class RcpSharedState:
@@ -14,3 +15,7 @@ class RcpSharedState:
         self.grasp_count = mp.Value(ctypes.c_int, 0)
         self.stimulus_timer = mp.Value(ctypes.c_int, 0)
         self.video_lock = mp.Event()
+        self.main_message_queue: mp.Queue[Any] = mp.Queue(maxsize=32)
+
+    def put_to_main(self, data, *, timeout: float = 1):
+        self.main_message_queue.put(data, timeout=timeout)

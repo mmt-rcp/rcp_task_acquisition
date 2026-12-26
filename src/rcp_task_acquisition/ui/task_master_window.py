@@ -308,10 +308,8 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
 
     def _on_patient_cams_toggle(self, toggled: bool):
         (self._patient_cams_view.show if toggled else self._patient_cams_view.hide)()
-        ui = self.ui
-        button = ui.patient_cams_view_button
-        with signals_blocked(button):
-            button.setChecked(toggled)
+        with signals_blocked(self.ui.patient_cams_view_button) as elem:
+            elem.setChecked(toggled)
 
     @call_on_gui
     def _on_patient_cams_shown(self):

@@ -16,6 +16,7 @@ import pyqtgraph as pg
 from pyqtgraph import PlotItem
 
 from rcp_task_acquisition.algo import Algo, put_to_algo
+from rcp_task_acquisition.models.StimulusThread import StimulusResponse
 from rcp_task_acquisition.shared import RcpSharedState
 from rcp_task_acquisition.sound import play_wave
 from rcp_task_acquisition.ui.helpers import (
@@ -158,6 +159,7 @@ class StimulusRunner:
         self.task_code: str = ""
         self.trial_stop_requested = threading.Event()
         self._ui_actions_queue = queue.Queue[Any](maxsize=8)
+        self.task_end_was_requested = False
         self._exit_conditions = [
             self.trial_stop_requested.is_set,
         ]
@@ -258,14 +260,15 @@ class StimulusRunner:
         logger.notice("initialized stimulus %s", task_cls.__name__)
         self.trial_number = 0
 
-    def run_trial(self, state) -> None:
+    def run_trial(self, state: dict[str, Any]) -> None:
         if self._trial_running:
             raise RuntimeError("refusing run trial when trial running")
+        self.task_end_was_requested = False
+        stim = self.stimulus
+        logger.info("starting trial %s", self.trial_number)
         self.trial_number += 1
         self._trial_running = True
-        stim = self.stimulus
         stim.set_state(state)
-        logger.info("starting trial")
         if stim.want_play_start_sound:
             stim.play_start_beep()
         plot = self.window.plot
@@ -276,7 +279,7 @@ class StimulusRunner:
             save_err = err
             logger.exception("trial run error: %s", err)
         finally:
-            logger.info("trial ended")
+            logger.info("trial ended: err = %s", save_err)
 
             def finally_f():
                 self.window.top_left_square.hide()
@@ -285,12 +288,11 @@ class StimulusRunner:
                     plot.removeItem(item)
                 if stim.want_play_stop_sound:
                     stim.play_stop_beep()
+                self._trial_running = False
+                if not self.task_end_was_requested:
+                    self._shared.put_to_main(StimulusResponse.STIMULUS_SELF_EXITED)
 
             self.put_to_ui(finally_f)
-            self._trial_running = False
-        interrupted = self.is_task_end_requested()
-        if not interrupted:
-            ...
 
 
 is_cmd = ProcessWithCommands.relay_to
@@ -373,6 +375,7 @@ class StimulusFrontend(ProcessWithCommands):
     @is_cmd
     @put_to_algo
     def start_trial(self, state) -> None:
+        self._runner.trial_stop_requested.clear()
         try:
             self._runner.run_trial(state)
         finally:
@@ -380,6 +383,7 @@ class StimulusFrontend(ProcessWithCommands):
 
     @is_cmd
     def stop_trial(self):
+        self._runner.task_end_was_requested = True
         self._runner.trial_stop_requested.set()
 
     @is_cmd(get_result=True, timeout=3)
