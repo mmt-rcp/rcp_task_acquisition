@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from typing import Any
 
@@ -50,14 +51,12 @@ class StimulusTask(StimulusBase):
                 def f(img=img):
                     item = self._img_item = pg.ImageItem(axisOrder="row-major", levels=(0, 255))
                     item.setZValue(-10)
-                    # h, w = img.shape[:2]
-                    # item.setRect(QRectF(x_min, y_min, x_max - x_min, y_max - y_min))
                     plot.addItem(item)
-                    # item.setRect(QRectF(-w / 2.0, -h / 2.0, w, h))
-                    # plot.autoRange()
                     self._set_image(img)
-                    logger.debug("added item %s", item)
+                    # logger.debug("added item %s", item)
+
                     plot.getViewBox().sigRangeChanged.connect(self._update_image_rect)
+                    # only necessary if resize needed, but stimulus window is fullscreen always
         else:
 
             def f(img=None):
@@ -69,9 +68,11 @@ class StimulusTask(StimulusBase):
         runner.put_to_ui(f)
         runner.put_to_ui(runner.window.top_left_square.show)
 
+        # t_before = time.perf_counter()
         while not runner.is_task_end_requested():
             runner.sleep_check_task_end(1)
-        runner.put_to_ui(lambda: plot.getViewBox().sigRangeChanged.connect(self._update_image_rect))
+            # if time.perf_counter() - t_before > 3:
+            #     break
 
     def _set_image(self, img_array: np.ndarray, scale_fraction: float = 1):
         """Sets the image and locks its intrinsic aspect ratio."""
