@@ -21,9 +21,10 @@ def main():
     from rcp_task_acquisition import algo
     from rcp_task_acquisition.core import RcpCore
     from rcp_task_acquisition.run_app import prepare_run_app
-    from rcp_task_acquisition.ui.select_protocol_window import SelectProtocolWindow
     from rcp_task_acquisition.utils.run_context import RcpRunContext
     from rcp_task_acquisition.utils.logger import get_logger
+    from rcp_task_acquisition.ui.helpers import call_on_gui
+    from rcp_task_acquisition.ui.select_protocol_window import SelectProtocolWindow
 
     class Application(QtWidgets.QApplication):
         pass
@@ -38,9 +39,13 @@ def main():
 
             def signal_handler(sig, frame):
                 logger.notice("Received signal %s", signal.Signals(sig))
-                core.exit_app()
+
                 # main window close and gui app exit are handled via core.events.app_exited()
-                app.quit()
+                @call_on_gui
+                def cb(error):
+                    app.quit()
+
+                core.exit_app(callback=cb)
 
             signal.signal(signal.SIGINT, signal_handler)
             signal.signal(signal.SIGTERM, signal_handler)

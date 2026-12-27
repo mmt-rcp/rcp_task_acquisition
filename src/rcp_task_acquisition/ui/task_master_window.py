@@ -97,7 +97,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         #
         timer = self._timer_cams_update = QtCore.QTimer(self)
         timer.timeout.connect(self._cams_update)
-        timer.setInterval(100)
+        timer.setInterval(50)
 
     def show(self, /) -> None:
         center_window(self, proportion=(0.8, 0.8))
@@ -358,7 +358,8 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         if self.isVisible():
             event.ignore()
             self.setEnabled(False)
-            self._core.exit_task(callback=self._cb_set_enabled)
+            if self._core.state not in {CoreState.EXIT, CoreState.IDLE}:
+                self._core.exit_task(callback=self._cb_set_enabled)
             # NB: window is hidden with on_task_exited callback
         else:
             super().closeEvent(event)

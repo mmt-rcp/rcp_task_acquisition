@@ -149,7 +149,7 @@ class RcpCore:
         self._lj_msg = None
         self._labjack_tense_sent = False
         self._labjack_path_base_sent = False
-        self._labjack_path_base_sent_perf_c = False
+        self._labjack_path_base_sent_perf_c = math.nan
         self._labjack = LabJackFrontend(
             constants.PLOT_LENGTH,  # todo: pass length from config
             button_pressed=shared.button_pressed,
@@ -263,16 +263,17 @@ class RcpCore:
     def available_serials(self) -> list[str]:
         return self._available_serials
 
-    def ensure_state(self, desired: CoreState):
+    def ensure_state(self, desired: CoreState) -> None:
         if self._state != desired:
             raise ValueError(f"invalid current state: {self._state} vs desired: {desired}")
 
-    def ensure_hardware_running(self, running: bool):
+    def ensure_hardware_running(self, running: bool) -> None:
         if self.hardware_test_running != running:
             raise ValueError(f"hardware_running {self.hardware_test_running} != desired {running}")
 
     @put_to_algo
-    def exit_app(self):
+    @perform_with_callback
+    def exit_app(self, *, callback: OkCallback = void_ok_callback) -> None:
         match self._state:
             case CoreState.EXIT:
                 return
@@ -308,7 +309,7 @@ class RcpCore:
         return self._patients.get(patient_id)
 
     @property
-    def administrator_id(self):
+    def administrator_id(self) -> str:
         return self._administrator_id
 
     def set_administrator(self, administrator_id: str) -> None:
@@ -483,7 +484,6 @@ class RcpCore:
         self.ensure_state(CoreState.TASK_LAUNCHED)
         self._prepare_session()
         self._serial_dev.init_serial()
-        self._labjack_tense_sent = False
         self._start_labjack()
         with self._stimulus_frontend.set_wait_command_completed(True, timeout=5):
             self._stimulus_frontend.start_task()
@@ -500,7 +500,7 @@ class RcpCore:
         self._state = CoreState.TASK_RUNNING
         self.events.task_started(selected)
 
-    def _prepare_session(self):
+    def _prepare_session(self) -> None:
         ctx = self._ctx
         task_ctx = self._task_run_ctx
         patient = task_ctx.patient
@@ -668,22 +668,30 @@ class RcpCore:
             logger.info("exited task")
             self.events.task_exited()
 
-    def _start_labjack(self):
+    def _start_labjack(self) -> None:
         self._labjack_tense_sent = False
         self._labjack_path_base_sent = False
         self._labjack.start_labjack()
         logger.debug("labjack started")
 
-    def update_labjack_stream(self):
-        ser_dev = self._serial_dev
+    def update_labjack_stream(self) -> None:
+        if self._state not in {CoreState.TASK_RUNNING, CoreState.TASK_TRIAL_RUNNING}:
+            return
         if self._labjack_tense_sent:
             return
         if math.isnan(self._labjack.array_view[-1]):
             return
+        self._update_labjack_stream()
+
+    @put_to_algo(log=False)
+    def _update_labjack_stream(self) -> None:
+        if self._labjack_tense_sent:
+            return
+        ser_dev = self._serial_dev
         if not self._labjack_path_base_sent:
             ser_dev.send_path_base(self._task_run_ctx.path_base)
             self._labjack_path_base_sent = True
-            self._labjack_path_base_sent = time.perf_counter()
+            self._labjack_path_base_sent_perf_c = time.perf_counter()
             return
         if time.perf_counter() - self._labjack_path_base_sent_perf_c > 2:
             ser_dev.tense_pulse()

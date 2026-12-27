@@ -4,7 +4,7 @@ from typing import Any
 
 
 class RcpSharedState:
-    def __init__(self):
+    def __init__(self) -> None:
         self.button_pressed = mp.Value(ctypes.c_bool, False)
         self.press_count = mp.Value(ctypes.c_int, 0)
         #

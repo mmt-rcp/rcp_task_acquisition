@@ -24,5 +24,13 @@ class Participant:
     def is_no_patient(patient: "Participant | None") -> bool:
         return patient is None or patient is no_participant
 
+    @classmethod
+    def filter_no_participant(cls, patient: "Participant | None") -> "Participant | None":
+        if patient is None:
+            return None
+        if cls.is_no_patient(patient):
+            return None
+        return patient
+
 
 no_participant = Participant(id="no_participant")
