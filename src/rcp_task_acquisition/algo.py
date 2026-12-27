@@ -39,7 +39,9 @@ class Algo:
         if prev_q is None:
             return
         if prev_th.is_alive():
+            logger.debug("sending None to algo thread")
             prev_q.put_nowait(None)
+        logger.debug("joining algo thread")
         prev_th.join(5)
         logger.verbose("joined algo thread")
         cls.algo_thread_queue = (threading.main_thread(), None)

@@ -6,6 +6,7 @@ from queue import Empty
 
 import numpy as np
 import PySpin
+import sys
 
 from rcp_task_acquisition.models.AsyncVideoWriter import AsyncFFmpegGPUWriter  # AsyncVideoWriter
 from rcp_task_acquisition.utils.camera_settings import CamSettings
@@ -124,6 +125,10 @@ class multiCam_DLC_Cam(ProcessWithLogging):
         ctx = CamCtx()
         # exposure_max = 4000
         cfg = self._cam_config
+        if cfg.ismaster:
+            logger.info(
+                "modules:\n%s", [m for m in sys.modules if m.startswith("rcp_task_acquisition")]
+            )
         framerate_decrease = cfg.framerate_decrease_factor
         if framerate_decrease != 1:
             ctx.is_decreased = True

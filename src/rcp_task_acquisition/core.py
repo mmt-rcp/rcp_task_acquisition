@@ -605,7 +605,9 @@ class RcpCore:
     @perform_with_callback
     def stop_task(self, *, callback: OkCallback = void_ok_callback) -> None:
         logger.info("stopping task")
-        if self._state == CoreState.TASK_TRIAL_RUNNING:
+        state_on_entry = self._state
+        task_ctx = self._task_run_ctx
+        if state_on_entry == CoreState.TASK_TRIAL_RUNNING:
             with err_catcher:
                 self.stop_trial()
         if not self.hardware_test_running:
@@ -613,10 +615,10 @@ class RcpCore:
                 self._serial_dev.close()
             with err_catcher:
                 self._labjack.stop_labjack()
-        task_ctx = self._task_run_ctx
-        with err_catcher:
-            metadata = file_utils.read_metadata(task_ctx.metapath)
-            file_utils.write_metadata(metadata, task_ctx.metapath)
+        if state_on_entry in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
+            with err_catcher:
+                metadata = file_utils.read_metadata(task_ctx.metapath)
+                file_utils.write_metadata(metadata, task_ctx.metapath)
         self._state = CoreState.TASK_LAUNCHED
         logger.info("stopped task")
         self.events.task_stopped()

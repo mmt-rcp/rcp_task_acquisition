@@ -1,6 +1,6 @@
 from PySide6 import QtWidgets
 
-from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.core import RcpCore, CoreState
 from rcp_task_acquisition.models.participant import Participant, no_participant
 from rcp_task_acquisition.tasks_definitions.all_hardware import all_hardware_task_config
 from rcp_task_acquisition.ui.add_participant_window import AddParticipantWindow
@@ -210,6 +210,8 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         self._main_task.hide()
         self._main_task.close()
         self._add_patient_window.close()
-        self.unregister_core(self._core)
-        self._core.exit_app()
+        core = self._core
+        if core.state != CoreState.EXIT:
+            self.unregister_core(core)
+            core.exit_app()
         return super().close()
