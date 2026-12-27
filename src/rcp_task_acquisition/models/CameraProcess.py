@@ -126,9 +126,7 @@ class multiCam_DLC_Cam(ProcessWithLogging):
         # exposure_max = 4000
         cfg = self._cam_config
         if cfg.ismaster:
-            logger.info(
-                "modules:\n%s", [m for m in sys.modules if m.startswith("rcp_task_acquisition")]
-            )
+            logger.debug("modules:\n%s", sorted(sys.modules))
         framerate_decrease = cfg.framerate_decrease_factor
         if framerate_decrease != 1:
             ctx.is_decreased = True
