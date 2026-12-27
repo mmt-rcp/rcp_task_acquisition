@@ -1,3 +1,4 @@
+import time
 from PySide6 import QtWidgets
 
 from rcp_task_acquisition.core import RcpCore, CoreState
@@ -172,9 +173,12 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
 
     def _launch_task(self) -> None:
         self.setEnabled(False)
+        t0 = time.perf_counter()
 
         @call_on_gui
-        def cb(error):
+        def cb(error) -> None:
+            t1 = time.perf_counter()
+            logger.verbose("task launched in %.3fs", t1 - t0)
             self.setEnabled(True)
 
         self._core.launch_task(callback=cb)
