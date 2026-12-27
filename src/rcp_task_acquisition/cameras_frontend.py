@@ -72,13 +72,9 @@ class CamerasFrontend:
         self.primary_cams: list[str] = []  # cam serial
         self.secondary_cams: list[str] = []  # cam serial
         self.cam_pointer = 0
-        self.im: list[AxesImage] = []
-        self.x1 = 0
-        self.y1 = 0
         self.camaq.value = 0
         self.frmaq.value = 0
         self.crop = True
-        self.hardware_test = True
         self._cams_cfg = config.CamerasDictConfig()
         self._is_unconnected = True
         self.aqW: list[int] = []  # cameras width
@@ -145,13 +141,9 @@ class CamerasFrontend:
         self.secondary_cams = []
         self.primary_cams = []
         self.cam_pointer = 0
-        self.im = []
-        self.x1 = 0
-        self.y1 = 0
         self.camaq.value = 0
         self.frmaq.value = 0
         self.crop = True
-        self.hardware_test = True
 
     def _prepare_cams(self) -> None:
         self._reset_variables()
@@ -312,18 +304,7 @@ class CamerasFrontend:
         self._cam_by_idx.clear()
         logger.info("all cameras stopped")
 
-    # @call_in_gui
-    def _apply_cam_data(self):
-        cam0, cam1 = self._cam_by_idx[self.cam_pointer : self.cam_pointer + 2]
-        self.im[0].set_data(cam0.frame)
-        self.im[1].set_data(cam1.frame)
-
     def deinitialize(self) -> None:
-        # for ndx, im in enumerate(self.im):
-        #     cam_s = self._cam_by_idx[ndx]
-        #     im.set_data(np.zeros(cam_s.shape, dtype="ubyte"))
-        #     self.cam_crop.croprec[ndx].set_alpha(0)
-
         self._deinitThreads()
 
     def live_start(self) -> None:
@@ -332,30 +313,6 @@ class CamerasFrontend:
 
     def live_stop(self) -> None:
         self.stopAq()
-
-    def on_cam_update(self, cam: CamSettings, frame: np.ndarray) -> None:
-        redraw = False
-        if cam.idx == self.cam_pointer:
-            self.im[0].set_data(frame)
-            redraw = True
-        elif cam.idx == self.cam_pointer + 1:
-            self.im[1].set_data(frame)
-            redraw = True
-        #
-        if self.hardware_test:
-            redraw = True
-            cam.cam_tests = np.roll(cam.cam_tests, 1)
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            laplacian = cv2.Laplacian(gray, cv2.CV_64F)
-            variance = laplacian.var()
-            cam.cam_tests[0] = variance
-            normalized_img = gray / 255.0
-            # Calculate RMS contrast (Standard Deviation)
-            rms = np.std(normalized_img)
-            cam.contrast_tests = np.roll(cam.contrast_tests, 1)
-            cam.contrast_tests[0] = rms
-        # if redraw:
-        #     self.image_panel.draw()
 
     def update_focus(self, plot: bool = True) -> None:
         if plot:
