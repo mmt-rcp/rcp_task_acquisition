@@ -107,9 +107,11 @@ class LabJackWidget(QtWidgets.QWidget):
 
     @call_on_gui
     def _on_lj_stopped(self):
-        self.ui.labjack_stream_button.setText("Stream LabJack")
-        if self.core.state in {CoreState.IDLE, CoreState.TASK_LAUNCHED}:
-            self.ui.labjack_stream_button.setEnabled(True)
+        with signals_blocked(self.ui.labjack_stream_button) as elem:
+            elem.setText("Stream LabJack")
+            if self.core.state in {CoreState.IDLE, CoreState.TASK_LAUNCHED}:
+                elem.setEnabled(True)
+            elem.setChecked(False)
         self._timer.stop()
 
     def _on_lj_combo_change(self, index):
@@ -130,11 +132,11 @@ class LabJackWidget(QtWidgets.QWidget):
         self.plot_labjack_values()
 
     def plot_labjack_values(self, y_plot_points: np.ndarray | None = None) -> None:
-        arr_step = 0
-        if y_plot_points is None:
-            y_plot_points = self.core.labjack.array_view
-
         core = self.core
+        if y_plot_points is None:
+            y_plot_points = core.labjack.array_view
+
+        arr_step = 0
         ljm = core.labjack
         arr_length = ljm.array_length
         lj_panel: LabJackStreamWidget = self.ui.labjack_panel

@@ -4,7 +4,6 @@ import sys
 
 import matplotlib
 
-from rcp_task_acquisition.utils.logger import get_logger
 
 if __name__ == "__main__":
     # set the most early the multiprocess start method to spawn:
@@ -19,6 +18,7 @@ from rcp_task_acquisition.core import RcpCore
 from rcp_task_acquisition.run_app import prepare_run_app
 from rcp_task_acquisition.ui.select_protocol_window import SelectProtocolWindow
 from rcp_task_acquisition.utils.run_context import RcpRunContext
+from rcp_task_acquisition.utils.logger import get_logger
 
 
 class Application(QtWidgets.QApplication):
@@ -36,7 +36,7 @@ def exec_app(rcp_run_context: RcpRunContext):
         def signal_handler(sig, frame):
             logger.notice("Received signal %s", signal.Signals(sig))
             core.exit_app()
-            app.quit()
+            # main window close and gui app exit are handled via core.events.app_exited()
 
         signal.signal(signal.SIGINT, signal_handler)
         signal.signal(signal.SIGTERM, signal_handler)
@@ -47,8 +47,6 @@ def exec_app(rcp_run_context: RcpRunContext):
         timer.timeout.connect(lambda: None)
 
         main_window = SelectProtocolWindow(core=core)
-        # to have smth:
-        # core.add_patient(Participant(id="foobar", first_name="first", last_name="last"))
         core.load_db()
         main_window.show()
         return app.exec()

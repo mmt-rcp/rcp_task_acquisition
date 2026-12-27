@@ -2,6 +2,7 @@ from PySide6 import QtWidgets
 
 from rcp_task_acquisition.core import RcpCore
 from rcp_task_acquisition.models.participant import Participant, no_participant
+from rcp_task_acquisition.tasks_definitions.all_hardware import all_hardware_task_config
 from rcp_task_acquisition.ui.add_participant_window import AddParticipantWindow
 from rcp_task_acquisition.ui.hardware_window import HardwareWindow
 from rcp_task_acquisition.ui.helpers import call_on_gui, center_window, signals_blocked
@@ -68,6 +69,10 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         ui.protocol_combo.clear()
         for task_code in tuple(ctx.tasks_config):
             ui.protocol_combo.addItem(task_code, task_code)
+        all_hard_code = all_hardware_task_config.code
+        if all_hard_code not in ctx.tasks_config:
+            logger.debug("auto-adding %r to possible tasks", all_hard_code)
+            ui.protocol_combo.addItem(all_hard_code, all_hard_code)
         self._core.select_task(ui.protocol_combo.currentData())
         serials = CamProcessListCameras.get_serials()  # should be in algo thread
         self._core.set_available_serials(serials)
@@ -75,6 +80,7 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
     def _events_callbacks(self, core: RcpCore):
         evt = core.events
         return (
+            (evt.app_exited, self._on_app_exited),
             (evt.admin_id_changed, self._on_admin_id_changed),
             (evt.patient_added, self._on_patient_added),
             (evt.patient_removed, self._on_patient_removed),
@@ -115,6 +121,11 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
         diagnosis = self.ui.patient_details_textEdit
         with signals_blocked(diagnosis):
             diagnosis.setText("" if patient is None else patient.diagnosis)
+
+    @call_on_gui
+    def _on_app_exited(self):
+        self.hide()
+        self.close()
 
     @call_on_gui
     def _on_admin_id_changed(self, admin_id: str) -> None:
@@ -192,7 +203,7 @@ class SelectProtocolWindow(QtWidgets.QMainWindow):
             self._core.add_patient(patient, save_db=True)  # ensure it's updated in db
 
     def show(self) -> None:
-        center_window(self)
+        center_window(self, proportion=(0.5, 0.5))
         super().show()
 
     def close(self) -> bool:

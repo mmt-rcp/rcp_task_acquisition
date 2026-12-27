@@ -38,6 +38,7 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
         ui = self.ui = Ui_task_trial_widget()
         ui.setupUi(self)
         ui.task_name_label.setText(self.task_config.name)
+        ui.video_instruction_groupbox.setVisible(False)
         trial_widget = TrialInnerWidget(ui.outer_widget, self.ui_class)
         ui.outer_widget.layout().replaceWidget(ui.trial_inner_widget, trial_widget)
         ui.trial_inner_widget.close()

@@ -256,13 +256,3 @@ class LabJackFrontend:
         proc.request_stop()
         proc.wait_stopped()
         self.stream_started.clear()
-
-    #
-
-    # def add_csv(self, labjack_file: str, serial: SerialDevice, msg: str) -> None:
-    #     proc = self.labjack_process
-    #     if proc is not None:
-    #         proc.add_csv(labjack_file)
-    #     self.serial_state = 0
-    #     self._serial_dev = serial
-    #     self.msg = msg

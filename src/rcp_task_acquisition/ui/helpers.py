@@ -28,10 +28,21 @@ def set_enable_group(enabled: bool, parent: QtWidgets.QWidget):
     return acted
 
 
-def center_window(window: QMainWindow | QFrame | QDialog, screen=None):
+def center_window(
+    window: QMainWindow | QFrame | QDialog,
+    *,
+    screen=None,
+    proportion: tuple[float, float] | None = None,
+) -> None:
     if screen is None:
         screen = QtGui.QGuiApplication.primaryScreen()
-    cp = screen.availableGeometry().center()
+    geo = screen.availableGeometry()
+    if proportion is not None:
+        geo.setWidth(int(geo.width() * proportion[0]))
+        geo.setHeight(int(geo.height() * proportion[1]))
+        window.setGeometry(geo)
+        geo = screen.availableGeometry()
+    cp = geo.center()
     window.move(cp - window.rect().center())
 
 

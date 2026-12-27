@@ -1,7 +1,7 @@
 # NB: using for now on purposed imports in this __init__.py
 # given that registers the tasks in/with TaskTrialClassConfig.
 
-from . import calibrate
+from . import calibrate, all_hardware
 from ..tasks.definitions import TaskTrialClassConfig
 
 

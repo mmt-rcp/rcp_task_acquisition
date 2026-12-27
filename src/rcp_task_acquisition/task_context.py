@@ -31,3 +31,6 @@ class RcpTaskContext:
 
     def is_calibration(self) -> bool:
         return self.task_code.startswith("calibrate_")
+
+    def has_sessions(self) -> bool:
+        return self.trials_cnt > 0

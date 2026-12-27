@@ -6,10 +6,11 @@ import sys
 import threading
 import time
 import warnings
+from pathlib import Path
 from typing import Callable, Any
 
 from PySide6 import QtWidgets, QtGui, QtCore
-from PySide6.QtCore import Qt, QPointF
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QGraphicsRectItem
 
 import pyqtgraph as pg
@@ -401,6 +402,15 @@ class StimulusFrontend(ProcessWithCommands):
             raise RuntimeError("timeout wait algo available")
 
         return self._runner.stimulus.get_results()
+
+    @is_cmd
+    def play_video(self, path: Path) -> None: ...
+
+    @is_cmd
+    def stop_video(self, path: Path) -> None: ...
+
+    @is_cmd
+    def set_video_pause(self, pause: bool = True) -> None: ...
 
 
 def main():

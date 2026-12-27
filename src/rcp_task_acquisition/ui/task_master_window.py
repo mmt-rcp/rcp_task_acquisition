@@ -99,6 +99,10 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         timer.timeout.connect(self._cams_update)
         timer.setInterval(100)
 
+    def show(self, /) -> None:
+        center_window(self, proportion=(0.8, 0.8))
+        super().show()
+
     @property
     def task_ui(self) -> Ui_task_trial_widget:
         return self._task_widget.ui
@@ -256,9 +260,9 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     @call_on_gui
     def _on_task_stopped(self):
         task_ctx = self._core.task_run_ctx
-        logger.debug("on task stopped: %s %s", task_ctx.sessions_cnt, task_ctx.trials_cnt)
+        logger.debug("on task stopped")
         ui = self.ui
-        if task_ctx.sessions_cnt > 0 and task_ctx.trials_cnt > 0:
+        if task_ctx.has_sessions():
             ok, notes = ConfirmDialog.ask(f"Do you want to save/keep task results ?")
             discard = not ok
             if ok:

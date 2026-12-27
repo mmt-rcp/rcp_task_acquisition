@@ -61,6 +61,8 @@ class TaskConfiguredT(Protocol):
 
 
 class RcpCoreEvents(ObservableObject):
+    app_exited: EventHandler
+
     admin_id_changed: EventHandler[Callable[[str], None]]
     task_selected: EventHandler[Callable[[str | None], None]]
 
@@ -87,10 +89,10 @@ class RcpCoreEvents(ObservableObject):
 
 
 class CoreState(str, enum.Enum):
-    IDLE = "idle"
-    TASK_LAUNCHED = "task_launched"
-    TASK_RUNNING = "task_running"
-    TASK_TRIAL_RUNNING = "task_trial_running"
+    IDLE = "idle"  # in launch window
+    TASK_LAUNCHED = "task_launched"  # in task master window
+    TASK_RUNNING = "task_running"  # task started
+    TASK_TRIAL_RUNNING = "task_trial_running"  # trial started/running
     EXIT = "exit"
 
 
@@ -271,12 +273,20 @@ class RcpCore:
 
     @put_to_algo
     def exit_app(self):
-        self.exit_task()
+        match self._state:
+            case CoreState.EXIT:
+                return
+            case CoreState.IDLE:
+                pass
+            case _:
+                self.exit_task(force=True)
         self._stimulus_frontend.request_stop()
         self._serial_dev.close()
         self._cams_front.deinitialize()
         self._labjack.stop_labjack()
         self._shared_state.put_to_main(None)
+        self._state = CoreState.EXIT
+        self.events.app_exited()
 
     @property
     def patient_database_path(self) -> Path:
@@ -635,14 +645,17 @@ class RcpCore:
 
     @put_to_algo
     @perform_with_callback
-    def exit_task(self, *, callback: OkCallback = void_ok_callback, task_notes: str = "") -> None:
+    def exit_task(
+        self, *, callback: OkCallback = void_ok_callback, task_notes: str = "", force: bool = False
+    ) -> None:
         logger.info("exiting task")
-        if self._state in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
-            self.stop_task()
-            has_sessions = self._task_run_ctx.sessions_cnt > 0 and self._task_run_ctx.trials_cnt > 0
-            # must get value after stop_task
-        else:
-            has_sessions = False
+        match self._state:
+            case CoreState.TASK_TRIAL_RUNNING | CoreState.TASK_RUNNING:
+                self.stop_task()
+                has_sessions = self._task_run_ctx.has_sessions()
+                # must get value after stop_task
+            case _:
+                has_sessions = False
         if self.hardware_test_running:
             self.stop_hardware_test()
         self._labjack.stop_labjack()  # nb: after stop_hardware_test() on purpose.
