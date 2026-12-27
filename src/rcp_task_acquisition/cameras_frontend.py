@@ -120,7 +120,7 @@ class CamerasFrontend:
         # self.updateSettings()  # reapplied ??
         self.camaq.value = 1
         self.startAq()
-        time.sleep(0.5)
+        time.sleep(0.15)
         self.camaq.value = 0
         self.stopAq()
 
@@ -332,7 +332,6 @@ class CamerasFrontend:
 
     def live_stop(self) -> None:
         self.stopAq()
-        # time.sleep(2)
 
     def on_cam_update(self, cam: CamSettings, frame: np.ndarray) -> None:
         redraw = False
@@ -400,7 +399,6 @@ class CamerasFrontend:
 
     def stop_recording(self) -> None:
         self.stopAq()
-        time.sleep(2)
 
     def startAq(self) -> None:
         if self.camaq.value < 2:
@@ -513,7 +511,7 @@ class CamerasFrontend:
             cam_d.put_to(CameraCommand.SET_EXPOSURE, timeout=1)
         self.startAq()
         self.camaq.value = 1
-        time.sleep(0.5)
+        time.sleep(0.2)
         self.camaq.value = 0
         self.stopAq()
         for cam_d in self._cam_by_idx:
@@ -525,7 +523,7 @@ class CamerasFrontend:
             cam_d.put_to(CameraCommand.SET_BALANCE, timeout=1)
         self.startAq()
         self.camaq.value = 1
-        time.sleep(0.5)
+        time.sleep(0.2)
         self.camaq.value = 0
         self.stopAq()
         primary_rate = self.framerate
