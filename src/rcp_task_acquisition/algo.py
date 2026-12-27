@@ -47,11 +47,13 @@ class Algo:
         cls.algo_thread_queue = (threading.main_thread(), None)
 
     @classmethod
-    def put_to(cls, func, args=(), kwargs=None, *, timeout=0, inline_if_algo=True) -> None:
+    def put_to(
+        cls, func, args=(), kwargs=None, *, timeout=0, inline_if_algo=True, log=True
+    ) -> None:
         algo_thread, algo_q = cls.algo_thread_queue
         if algo_q is None:
             raise RuntimeError("algo_thread_queue is None")
-        raw = (func, args, kwargs)
+        raw = (func, args, kwargs, log)
         if threading.current_thread() is algo_thread and inline_if_algo:
             func(*args) if kwargs is None else func(*args, **kwargs)
             return
@@ -73,11 +75,12 @@ class Algo:
                 logger.info("received None, exiting")
                 break
             try:
-                func, args, kwargs = raw
+                func, args, kwargs, do_log = raw
             except (TypeError, ValueError):
                 logger.error("invalid data")
                 continue
-            logger.info("executing %s", func.__name__)
+            if do_log:
+                logger.info("executing %s", func.__name__)
             try:
                 func(*args) if kwargs is None else func(*args, **kwargs)
             except (KeyboardInterrupt, SystemExit) as err:
@@ -86,13 +89,20 @@ class Algo:
             except Exception as err:
                 logger.exception("error while executing %s: %s", func.__name__, err)
             else:
-                logger.verbose("finished executing %s", func.__name__)
+                if do_log:
+                    logger.verbose("finished executing %s", func.__name__)
 
 
-def put_to_algo(func):
+def put_to_algo(func=None, *, log: bool = True):
 
-    @functools.wraps(func)
-    def wrapped(*args, **kwargs):
-        Algo.put_to(func, args, kwargs)
+    def wrapper(func):
+        @functools.wraps(func)
+        def wrapped(*args, **kwargs):
+            Algo.put_to(func, args, kwargs, log=log)
 
-    return wrapped
+        return wrapped
+
+    if func is None:
+        return wrapper
+
+    return wrapper(func)
