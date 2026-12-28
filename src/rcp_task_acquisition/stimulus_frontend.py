@@ -1,6 +1,7 @@
 import functools
 import multiprocessing
 import importlib
+import os
 import queue
 import sys
 import threading
@@ -12,6 +13,7 @@ from typing import Callable, Any
 from PySide6 import QtWidgets, QtGui, QtCore
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QGraphicsRectItem
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
 import pyqtgraph as pg
 from pyqtgraph import PlotItem
@@ -25,6 +27,7 @@ from rcp_task_acquisition.ui.helpers import (
     center_window_on_patient_screen,
     get_patient_screen,
 )
+from rcp_task_acquisition.ui.video_play_widget import VideoWidget, VideoPGWidget
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithCommands
 
@@ -111,6 +114,13 @@ class StimulusWindow(QtWidgets.QFrame):
 
         # 6. Plot the white square at the top-left corner
         self.top_left_square = self._add_top_left_square(size=150)
+        self._video_item: VideoPGWidget | None = None
+
+    @property
+    def scene(self) -> QtWidgets.QGraphicsScene:
+        scene = self.graphics_layout.scene()
+        assert scene is not None
+        return scene
 
     def _add_top_left_square(self, size=80, margin=0) -> QGraphicsRectItem:
         """
@@ -123,8 +133,7 @@ class StimulusWindow(QtWidgets.QFrame):
         square.setBrush(pg.mkBrush("#ffffff"))
         square.setPen(pg.mkPen(None))
         square.setZValue(1000)
-
-        self.graphics_layout.scene().addItem(square)
+        self.scene.addItem(square)
         square.setPos(margin, margin)
         square.hide()
         return square
@@ -146,11 +155,61 @@ class StimulusWindow(QtWidgets.QFrame):
         else:
             super().show()
 
+    @property
+    def video_item(self) -> VideoPGWidget | None:
+        return self._video_item
+
+    def remove_video_item(self):
+        item = self._video_item
+        if item is None:
+            return
+        logger.debug("removing video item %s", item)
+        self.scene.removeItem(item)
+        self._video_item = None
+
+    def play_video(self, path: Path) -> VideoPGWidget:
+        scene = self.scene
+        if self._video_item is not None:
+            raise RuntimeError("cannot play 2 videos")
+
+        item = VideoPGWidget(path)
+        item.setZValue(1000)
+        item.setSize(self.size())
+        scene.addItem(item)
+
+        def on_media_status_changed(status):
+            meds = QMediaPlayer.MediaStatus
+            logger.notice("on_media_status_changed %s", status)
+            if status == meds.EndOfMedia:
+                logger.verbose("Video finished playing!")
+            elif status == meds.InvalidMedia:
+                logger.warning("Invalid media %s", path)
+            else:
+                return
+
+        item.player.mediaStatusChanged.connect(on_media_status_changed)
+        item.player.play()
+        logger.debug("playing %s", path)
+        self._video_item = item
+        return item
+
+    def stop_video(self) -> None:
+        item = self.video_item
+        if item is None:
+            return
+        item.player.stop()
+
 
 class StimulusRunner:
     hardware_test_patch_delay = 5
 
-    def __init__(self, app: QApplication, window: StimulusWindow, shared: RcpSharedState) -> None:
+    def __init__(
+        self,
+        app: QApplication,
+        window: StimulusWindow,
+        shared: RcpSharedState,
+        exit_requested: Callable[[], bool],
+    ) -> None:
         self.window = window
         self._shared = shared
         self._app = app
@@ -159,12 +218,10 @@ class StimulusRunner:
         self.task_number = 0
         self.trial_number = 0
         self.task_code: str = ""
-        self.trial_stop_requested = threading.Event()
+        self.trial_stop_event = threading.Event()
+        self.exit_requested = exit_requested
         self._ui_actions_queue = queue.Queue[Any](maxsize=8)
         self.task_end_was_requested = False
-        self._exit_conditions = [
-            self.trial_stop_requested.is_set,
-        ]
 
     @property
     def shared(self) -> RcpSharedState:
@@ -176,9 +233,6 @@ class StimulusRunner:
         if stim is None:
             raise RuntimeError("stimulus not set")
         return stim
-
-    def add_exit_condition(self, cond: Callable[[], bool]) -> None:
-        self._exit_conditions.append(cond)
 
     def sleep_check_task_end(self, delay: float) -> bool:
         """Return True if thread must exit current task/action"""
@@ -198,7 +252,7 @@ class StimulusRunner:
         return True
 
     def is_task_end_requested(self) -> bool:
-        return any(cond() for cond in self._exit_conditions)
+        return self.trial_stop_event.is_set() or self.exit_requested()
 
     def put_to_ui(self, action, *, timeout=0.1):
         if threading.current_thread() is threading.main_thread():
@@ -228,20 +282,20 @@ class StimulusRunner:
             raise RuntimeError(f"app is None")
 
         p_after = time.perf_counter()
-        while not self.is_task_end_requested():
+        while not self.exit_requested():
             p_before = time.perf_counter()
             self._check_ui_actions(timeout=0 if p_after - p_before > 0.002 else 0.001)
             p_after = time.perf_counter()
             if p_after - p_before < 0.002:
                 time.sleep(0.001)
 
-    def start_hardware_test(self) -> None:
+    def run_hardware_test(self) -> None:
         if self._trial_running:
             raise RuntimeError("refusing start hardware test when trial running")
 
         win = self.window
         logger.info("running hardware test")
-        self.trial_stop_requested.clear()
+        self.trial_stop_event.clear()
         while not self.is_task_end_requested():
             self.put_to_ui(win.top_left_square.show)
             if self.sleep_check_task_end(self.hardware_test_patch_delay):
@@ -249,7 +303,7 @@ class StimulusRunner:
             self.put_to_ui(win.top_left_square.hide)
             if self.sleep_check_task_end(self.hardware_test_patch_delay):
                 break
-        self.trial_stop_requested.clear()
+        self.trial_stop_event.clear()
         self.put_to_ui(win.top_left_square.hide)
         logger.info("exiting hardware test")
 
@@ -280,9 +334,9 @@ class StimulusRunner:
             stim.exec_trial()
         except Exception as err:
             save_err = err
-            logger.exception("trial run error: %s", err)
+            logger.exception("trial run error: %r", err)
         finally:
-            logger.info("trial ended: err = %s", save_err)
+            logger.info("trial ended: err = %r", save_err)
 
             def finally_f():
                 logger.debug("task_end_was_requested: %s", self.task_end_was_requested)
@@ -335,8 +389,7 @@ class StimulusFrontend(ProcessWithCommands):
         window = StimulusWindow()
         window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         #
-        runner = self._runner = StimulusRunner(app, window, self._shared)
-        runner.add_exit_condition(lambda: self._exit_requested)
+        self._runner = StimulusRunner(app, window, self._shared, lambda: self._exit_requested)
         #
         screens = QtGui.QGuiApplication.screens()
         if len(screens) > 1:
@@ -345,11 +398,27 @@ class StimulusFrontend(ProcessWithCommands):
     def run(self) -> None:
         runner = self._runner
         try:
-            while not self._exit_requested:
-                runner.run()
+            runner.run()
         finally:
+            logger.info("exiting stimulus frontend")
             self._algo.stop_algo_thread()
-            logger.debug("exiting stimulus frontend")
+
+    def wait_algo(self, *, timeout: float = 5):
+        if os.getpid() != self.pid:
+            raise RuntimeError(f"invalid usage")
+
+        self._cmd_handler_wait_event.clear()
+
+        @put_to_algo
+        def wait():
+            logger.debug("setting algo available")
+            self._cmd_handler_wait_event.set()
+
+        logger.debug("waiting algo available")
+        wait()
+
+        if not self._cmd_handler_wait_event.wait(timeout):
+            raise RuntimeError("timeout wait algo available")
 
     @property
     def window(self):
@@ -368,11 +437,11 @@ class StimulusFrontend(ProcessWithCommands):
     @is_cmd
     @put_to_algo
     def start_hardware_test(self):
-        self._runner.start_hardware_test()
+        self._runner.run_hardware_test()
 
     @is_cmd
     def stop_hardware_test(self):
-        self._runner.trial_stop_requested.set()
+        self._runner.trial_stop_event.set()
 
     @is_cmd
     def set_task(self, task_code: str):
@@ -385,43 +454,57 @@ class StimulusFrontend(ProcessWithCommands):
     @is_cmd
     @put_to_algo
     def start_trial(self, state) -> None:
-        self._runner.trial_stop_requested.clear()
+        self._runner.trial_stop_event.clear()
         try:
             self._runner.run_trial(state)
         finally:
-            self._runner.trial_stop_requested.clear()
+            self._runner.trial_stop_event.clear()
 
     @is_cmd
     def stop_trial(self):
         self._runner.task_end_was_requested = True
-        self._runner.trial_stop_requested.set()
+        self._runner.trial_stop_event.set()
 
     @is_cmd(get_result=True, timeout=3)
     def get_task_results(self):
-
-        self._cmd_handler_wait_event.clear()
-
-        @put_to_algo
-        def wait_algo():
-            logger.debug("setting algo available")
-            self._cmd_handler_wait_event.set()
-
-        logger.debug("waiting algo available")
-        wait_algo()
-
-        if not self._cmd_handler_wait_event.wait(5):
-            raise RuntimeError("timeout wait algo available")
-
+        self.wait_algo(timeout=2)
         return self._runner.stimulus.get_results()
 
     @is_cmd
-    def play_video(self, path: Path) -> None: ...
+    @relay_to_ui
+    def play_video(self, path: Path) -> None:
+        item = self._runner.window.play_video(path)
+
+        def med_status_changed(status):
+            logger.notice("med status changed to %s", status)
+            meds = QMediaPlayer.MediaStatus
+            if status == meds.EndOfMedia:
+                self._shared.put_to_main(StimulusResponse.VIDEO_STOPPED)
+            elif status == meds.InvalidMedia:
+                self._shared.put_to_main(StimulusResponse.VIDEO_ERROR)
+                self._shared.put_to_main(StimulusResponse.VIDEO_STOPPED)
+            else:
+                return
+            self.window.remove_video_item()
+
+        item.player.mediaStatusChanged.connect(med_status_changed)
 
     @is_cmd
-    def stop_video(self, path: Path) -> None: ...
+    @relay_to_ui
+    def stop_video(self) -> None:
+        self.window.stop_video()
+        self.window.remove_video_item()
+        self._shared.put_to_main(StimulusResponse.VIDEO_STOPPED)
 
     @is_cmd
-    def set_video_pause(self, pause: bool = True) -> None: ...
+    @relay_to_ui
+    def set_video_pause(self, pause: bool = True) -> None:
+        item = self.window.video_item
+        if item is None:
+            return
+        player = item.player
+        logger.debug("setting pause=%s to %s", pause, player)
+        (player.pause if pause else player.play)()
 
 
 def main():

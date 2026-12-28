@@ -41,7 +41,7 @@
     </widget>
    </item>
    <item>
-    <widget class="QLabel" name="timer_label">
+    <widget class="QLabel" name="task_timer_label">
      <property name="text">
       <string>Time: 0 mins, 0 seconds</string>
      </property>

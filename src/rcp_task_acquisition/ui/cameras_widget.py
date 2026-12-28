@@ -40,9 +40,9 @@ class CamerasWidget(QFrame):
         self.canvas.setStyleSheet("background-color: transparent;")
 
         # equivalent of sizer.Add(canvas, 1, wx.GROW)
-        self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(0, 0, 0, 0)
-        self.layout_.addWidget(self.canvas, 1)
+        layout = self.content_layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.canvas, 1)
         self.setContentsMargins(0, 0, 0, 0)
         """
         Switching to a toggle method so there will always be only 2 cameras at a time
@@ -178,6 +178,11 @@ class CamerasWidget(QFrame):
 
 
 class PatientCamerasView(CamerasWidget):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+
     def show(self):
+        self.content_layout.activate()
+        self.adjustSize()
         center_window_on_patient_screen(self)
         super().show()

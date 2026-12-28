@@ -126,6 +126,8 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
             (evt.hardware_test_stopped, self._on_hardware_test_stopped),
             (evt.patient_cams_shown, self._on_patient_cams_shown),
             (evt.patient_cams_hidden, self._on_patient_cams_hidden),
+            (evt.video_playing, self._on_video_playing),
+            (evt.video_stopped, self._on_video_stopped),
         ) + (
             (cams_evt.cameras_configured, self._on_cams_configured),
             (cams_evt.selected_cams_updated, self._on_selected_cams_updated),
@@ -317,6 +319,14 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     @call_on_gui
     def _on_patient_cams_hidden(self):
         self._on_patient_cams_toggle(False)
+
+    @call_on_gui
+    def _on_video_playing(self, path, *, index: int = 0):
+        self._task_widget.on_video_playing(path, index=index)
+
+    @call_on_gui
+    def _on_video_stopped(self, index: int):
+        self._task_widget.on_video_stopped(index)
 
     def _begin_stop_trial(self):
         toggled = self._task_widget.ui.begin_stop_trial_button.isChecked()

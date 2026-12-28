@@ -60,6 +60,11 @@ class TaskConfiguredT(Protocol):
         """When task is launched"""
 
 
+class VideoStartedT(Protocol):
+    def __call__(self, video: Path, index: int = 0) -> None:
+        """When video playing is started"""
+
+
 class RcpCoreEvents(ObservableObject):
     app_exited: EventHandler
 
@@ -86,6 +91,9 @@ class RcpCoreEvents(ObservableObject):
 
     patient_cams_hidden: EventHandler
     patient_cams_shown: EventHandler
+
+    video_playing: VideoStartedT
+    video_stopped: Callable[[int], None]
 
 
 class CoreState(str, enum.Enum):
@@ -138,6 +146,7 @@ class RcpCore:
         self.hardware_test_running: bool = False
         self._available_serials: list[str] = []
         self.main_framerate = 0
+        self._video_playing_index: int = -1
         #
         shared = self._shared_state = RcpSharedState()
         self._message_handler_thread = threading.Thread(
@@ -176,6 +185,12 @@ class RcpCore:
             if isinstance(raw, StimulusResponse):
                 if raw == StimulusResponse.STIMULUS_SELF_EXITED:
                     self.stop_trial(source=StopTrialSource.STIMULUS, sender="stimulus")
+                elif raw in {
+                    StimulusResponse.VIDEO_STOPPED,
+                    # StimulusResponse.VIDEO_ERROR,
+                }:
+                    self.events.video_stopped(self._video_playing_index)
+                    self._video_playing_index = -1
                 else:
                     logger.error("unhandled stimulus response: %s", raw)
             else:
@@ -255,6 +270,10 @@ class RcpCore:
     @property
     def cams_frontend(self) -> CamerasFrontend:
         return self._cams_front
+
+    @property
+    def stimulus_frontend(self) -> StimulusFrontend:
+        return self._stimulus_frontend
 
     def set_available_serials(self, serials: list[str]):
         self._available_serials = serials
@@ -485,9 +504,12 @@ class RcpCore:
             self._stimulus_frontend.start_task()
         logger.info("started task: %s", selected)
         task_ctx = self._task_run_ctx
+        task_ctx.task_start_perf_c = time.perf_counter()
+        task_ctx.start_time = datetime.datetime.now()
         task_ctx.sessions_cnt += 1
         task_ctx.trial_nbr = 1
         task_ctx.trials_cnt = 0
+        task_ctx.step_nbr = 1
         task_ctx.sess_dir.mkdir(parents=True, exist_ok=True)
         meta = file_utils.metadata_template()
         self._create_metadata(meta)
@@ -545,7 +567,7 @@ class RcpCore:
         self.ensure_hardware_running(False)
         task_ctx = self._task_run_ctx
         task_ctx.metapath.parent.mkdir(parents=True, exist_ok=True)
-
+        task_ctx.trial_start_perf_c = time.perf_counter()
         with err_catcher:
             self._cams_front.start_recording(
                 task_ctx.base_dir, task_ctx.sess_dir, task_ctx.path_base, task_ctx.trial_nbr
@@ -612,6 +634,7 @@ class RcpCore:
                 self._serial_dev.close()
             with err_catcher:
                 self._labjack.stop_labjack()
+        self.stop_video()
         if state_on_entry in {CoreState.TASK_TRIAL_RUNNING, CoreState.TASK_RUNNING}:
             with err_catcher:
                 metadata = file_utils.read_metadata(task_ctx.metapath)
@@ -738,3 +761,20 @@ class RcpCore:
     def hide_patient_cameras(self) -> None:
         self._stimulus_frontend.show()
         self.events.patient_cams_hidden()
+
+    @put_to_algo
+    def play_video(self, path: Path, *, index: int = 0) -> None:
+        # todo: check not already playing ?
+        if not path.is_absolute():
+            path = Path(self._ctx.user_config.VideoDir, path)
+        self._stimulus_frontend.play_video(path)
+        self._video_playing_index = index
+        self.events.video_playing(path, index=index)
+
+    @put_to_algo
+    def stop_video(self) -> None:
+        self._stimulus_frontend.stop_video()
+
+    @put_to_algo
+    def pause_video(self, paused: bool) -> None:
+        self._stimulus_frontend.set_video_pause(paused)

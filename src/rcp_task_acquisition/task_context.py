@@ -16,12 +16,23 @@ class RcpTaskContext:
     patient: Participant
     task_code: str = ""
     notes: str = ""
+
     sessions_cnt: int = 0
-    trials_cnt: int = 0
-    # trial_start_perf_c: float = math.nan
-    start_time: datetime.datetime = dataclasses.field(default_factory=datetime.datetime.now)
     session_nbr: int = -1
+
+    trials_cnt: int = 0
     trial_nbr: int = 1
+    step_nbr: int = 1
+
+    start_time: datetime.datetime = datetime.datetime.fromtimestamp(0)
+    end_time: datetime.datetime = datetime.datetime.fromtimestamp(0)
+
+    task_start_perf_c: float = math.nan
+    task_stop_perf_c: float = math.nan
+
+    trial_start_perf_c: float = math.nan
+    trial_stop_perf_c: float = math.nan
+
     cameras: CamerasDictConfig = dataclasses.field(default_factory=CamerasDictConfig)
     hardware: HardwareDictConfig = dataclasses.field(default_factory=HardwareDictConfig)
     class_config: TaskTrialClassConfig = dataclasses.field(default_factory=lambda: no_task_config)
