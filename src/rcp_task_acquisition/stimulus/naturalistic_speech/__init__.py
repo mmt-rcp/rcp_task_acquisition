@@ -1,4 +1,3 @@
-import time
 from pathlib import Path
 from typing import Any
 
@@ -7,10 +6,8 @@ from PIL import Image
 
 import pyqtgraph as pg
 from PySide6 import QtCore
-from PySide6.QtCore import QRectF
 
 from rcp_task_acquisition.stimulus_frontend import StimulusBase, StimulusRunner
-from rcp_task_acquisition.tasks.NaturalisticSpeech.constants import NON_IMAGE_TASKS
 
 
 class StimulusTask(StimulusBase):

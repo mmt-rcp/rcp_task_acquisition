@@ -1,6 +1,3 @@
-from PySide6 import QtWidgets, QtGui
-
-from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.ui.task_trial_widget import TaskTrialWidget
 from rcp_task_acquisition.ui.tasks.ui_void import Ui_VoidWidget
 

@@ -175,7 +175,7 @@ class RcpCore:
                 break
             if isinstance(raw, StimulusResponse):
                 if raw == StimulusResponse.STIMULUS_SELF_EXITED:
-                    self.stop_trial(source=StopTrialSource.STIMULUS)
+                    self.stop_trial(source=StopTrialSource.STIMULUS, sender="stimulus")
                 else:
                     logger.error("unhandled stimulus response: %s", raw)
             else:
@@ -229,7 +229,11 @@ class RcpCore:
         file_utils.write_metadata(meta, task_ctx.metapath)
 
     @property
-    def task_context(self) -> RcpTaskContext:
+    def context(self) -> RcpRunContext:
+        return self._ctx
+
+    @property
+    def task_run_ctx(self) -> RcpTaskContext:
         return self._task_run_ctx
 
     @property
@@ -239,10 +243,6 @@ class RcpCore:
     @property
     def trial_nbr(self) -> int:
         return self._task_run_ctx.trial_nbr
-
-    @property
-    def context(self) -> RcpRunContext:
-        return self._ctx
 
     @property
     def state(self) -> CoreState:
@@ -404,10 +404,6 @@ class RcpCore:
     def task_code(self) -> str:
         return self._selected_task_code
 
-    @property
-    def task_run_ctx(self) -> RcpTaskContext:
-        return self._task_run_ctx
-
     @put_to_algo
     @perform_with_callback
     def launch_task(self, *, callback: OkCallback = void_ok_callback) -> None:
@@ -568,9 +564,10 @@ class RcpCore:
         source: StopTrialSource = StopTrialSource.OPERATOR,
         *,
         callback: OkCallback = void_ok_callback,
+        sender: str = "NA",
     ) -> None:
+        logger.info("stopping trial ; sender=%s", sender)
         self.ensure_state(CoreState.TASK_TRIAL_RUNNING)
-        logger.info("stopping trial")
         task_ctx = self._task_run_ctx
         task_ctx.trial_nbr += 1
         task_ctx.trials_cnt += 1
@@ -609,7 +606,7 @@ class RcpCore:
         task_ctx = self._task_run_ctx
         if state_on_entry == CoreState.TASK_TRIAL_RUNNING:
             with err_catcher:
-                self.stop_trial()
+                self.stop_trial(sender="stop_task")
         if not self.hardware_test_running:
             with err_catcher:
                 self._serial_dev.close()

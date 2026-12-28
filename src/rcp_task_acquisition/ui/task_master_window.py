@@ -237,14 +237,12 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
         # always ensure newly created widget
         self._create_task_widget(self._task_code)
         self.trial_widget.show()
-        self._task_widget.on_task_started()
         self.ui.start_task_button.setText("Stop Task")
-        self.task_ui.begin_stop_trial_button.setEnabled(not self._core.hardware_test_running)
+        self._task_widget.on_task_started()
 
     @call_on_gui
     def _on_trial_started(self):
         self.setEnabled(True)
-        self.task_ui.begin_stop_trial_button.setText("Stop Trial")
         self.ui.hardware_test_button.setEnabled(False)
         self._task_widget.on_trial_started()
         self._timer_cams_update.start()
@@ -253,7 +251,6 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
     def _on_trial_stopped(self):
         self._timer_cams_update.stop()
         self.setEnabled(True)
-        self.task_ui.begin_stop_trial_button.setText("Begin Trial")
         self.ui.hardware_test_button.setEnabled(True)
         self._task_widget.on_trial_stopped()
 
@@ -273,8 +270,6 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
             self._core.discard_task_results()
         with signals_blocked(ui.start_task_button) as elem:
             elem.setChecked(False)
-        self.task_ui.begin_stop_trial_button.hide()
-        self.task_ui.trial_inner_widget.hide()
         ui.start_task_button.setText("Start Task")
         self._task_widget.on_task_stopped()
         if self._core.task_exiting:
@@ -330,7 +325,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
             task_state = self._task_widget.get_state()
             self._core.start_trial(task_state, callback=self._cb_set_enabled)
         else:
-            self._core.stop_trial()
+            self._core.stop_trial(sender="task_master_window")
 
     def _cams_update(self) -> None:
         # logger.debug("_cams_update: %s", event)

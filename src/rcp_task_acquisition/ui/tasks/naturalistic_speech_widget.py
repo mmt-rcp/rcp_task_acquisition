@@ -15,8 +15,7 @@ class NaturalisticSpeechWidget(TaskTrialWidget[Ui_naturalistic_speech_widget]):
 
     task_config = naturalistic_speech_task_config
 
-    def __init__(self, parent: QtWidgets.QWidget | None = None, *, core: RcpCore):
-        super().__init__(parent, core=core)
+    def setup_ui(self) -> None:
         ui = self.trial_ui
         combo = ui.images_combo
         for path in constants.IMAGE_PATHS:
