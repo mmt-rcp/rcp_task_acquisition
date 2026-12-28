@@ -170,7 +170,11 @@ class ProcessWithCommands(ProcessWithLogging):
         else:
             return wrapper(func)
 
+    def _pre_run(self) -> None:
+        """For subclasses to customize"""
+
     def _pre_start_commands_handler(self) -> None:
+        self._pre_run()
         thread = threading.Thread(
             target=self._commands_handler_run, daemon=True, name="commands-handler"
         )
