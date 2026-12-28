@@ -9,7 +9,7 @@ from PySide6 import QtCore
 from rcp_task_acquisition.stimulus_frontend import StimulusBase, StimulusRunner
 
 
-class NaturalisticSpeechStimulus(StimulusBase):
+class NaturalisticSpeechTask(StimulusBase):
     def __init__(self, runner: StimulusRunner) -> None:
         super().__init__(runner)
         self.photo: Path = Path()
@@ -64,11 +64,8 @@ class NaturalisticSpeechStimulus(StimulusBase):
         runner.put_to_ui(f)
         runner.put_to_ui(runner.window.top_left_square.show)
 
-        # t_before = time.perf_counter()
         while not runner.is_task_end_requested():
             runner.sleep_check_task_end(1)
-            # if time.perf_counter() - t_before > 3:
-            #     break
 
     def _set_image(self, img_array: np.ndarray, scale_fraction: float = 1):
         """Sets the image and locks its intrinsic aspect ratio."""
@@ -136,4 +133,4 @@ class NaturalisticSpeechStimulus(StimulusBase):
         self._img_item.setRect(rect)
 
 
-StimulusTask = NaturalisticSpeechStimulus
+StimulusTask = NaturalisticSpeechTask

@@ -1,5 +1,8 @@
 from rcp_task_acquisition.stimulus_frontend import StimulusBase
 
 
-class StimulusTask(StimulusBase):
+class DiadochokinesisTask(StimulusBase):
     pass
+
+
+StimulusTask = DiadochokinesisTask

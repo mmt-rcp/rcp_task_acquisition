@@ -36,6 +36,36 @@ def get_stimulus_task_class(task_code) -> type["StimulusBase"]:
     return task_mod.StimulusTask
 
 
+class StimulusBase:
+    want_play_start_sound: bool = True
+    start_beep_params = 440, 1.0, 44100  # frequency: float, duration: float, sample_rate
+    want_play_stop_sound: bool = True
+    stop_beep_params = 440, 1.0, 44100  # frequency: float, duration: float, sample_rate
+
+    def __init__(self, runner: "StimulusRunner"):
+        self._runner = runner
+        self._window = runner.window
+        self.log = get_logger(self.__class__.__module__)
+
+    def exec_trial(self) -> None:
+        """Main stimulus/trial action"""
+        raise NotImplementedError()
+
+    def set_state(self, state: dict[str, Any]) -> None:
+        """Set the task trial state"""
+
+    def get_results(self) -> dict[str, Any]:
+        """Return the current task "full" results"""
+        warnings.warn(f"{self.__class__.__name__} has no get_results", UserWarning)
+        return {}
+
+    def play_start_beep(self):
+        play_wave(*self.start_beep_params)
+
+    def play_stop_beep(self):
+        play_wave(*self.stop_beep_params)
+
+
 class StimulusWindow(QtWidgets.QFrame):
     """Main Stimulus "window" class"""
 
@@ -115,35 +145,6 @@ class StimulusWindow(QtWidgets.QFrame):
             # 3. Show fullscreen, raise, and force Windows focus/activation
         else:
             super().show()
-
-
-class StimulusBase:
-    want_play_start_sound: bool = True
-    start_beep_params = 440, 1.0, 44100  # frequency: float, duration: float, sample_rate
-    want_play_stop_sound: bool = True
-    stop_beep_params = 440, 1.0, 44100  # frequency: float, duration: float, sample_rate
-
-    def __init__(self, runner: "StimulusRunner"):
-        self._runner = runner
-        self._window = runner.window
-        self.log = get_logger(self.__class__.__module__)
-
-    def exec_trial(self) -> None:
-        """Main stimulus/trial action"""
-
-    def set_state(self, state: dict[str, Any]) -> None:
-        """Set the task trial state"""
-
-    def get_results(self) -> dict[str, Any]:
-        """Return the current task "full" results"""
-        warnings.warn(f"{self.__class__.__name__} has no get_results", UserWarning)
-        return {}
-
-    def play_start_beep(self):
-        play_wave(*self.start_beep_params)
-
-    def play_stop_beep(self):
-        play_wave(*self.stop_beep_params)
 
 
 class StimulusRunner:
@@ -240,6 +241,7 @@ class StimulusRunner:
 
         win = self.window
         logger.info("running hardware test")
+        self.trial_stop_requested.clear()
         while not self.is_task_end_requested():
             self.put_to_ui(win.top_left_square.show)
             if self.sleep_check_task_end(self.hardware_test_patch_delay):
@@ -283,6 +285,7 @@ class StimulusRunner:
             logger.info("trial ended: err = %s", save_err)
 
             def finally_f():
+                logger.debug("task_end_was_requested: %s", self.task_end_was_requested)
                 self.window.top_left_square.hide()
                 for item in list(plot.items):  # need list
                     logger.debug("removing plot item: %s", item)
@@ -327,7 +330,7 @@ class StimulusFrontend(ProcessWithCommands):
         sys.argv[0] = "RcpPatientMonitor"
         self._cmd_handler_wait_event = threading.Event()
         app = QApplication(sys.argv)
-        algo = Algo()
+        algo = self._algo = Algo()
         algo.start_algo_thread()
         window = StimulusWindow()
         window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
@@ -363,7 +366,7 @@ class StimulusFrontend(ProcessWithCommands):
         self.window.show()
 
     @is_cmd
-    @relay_to_ui
+    @put_to_algo
     def start_hardware_test(self):
         self._runner.start_hardware_test()
 
@@ -400,8 +403,10 @@ class StimulusFrontend(ProcessWithCommands):
 
         @put_to_algo
         def wait_algo():
+            logger.debug("setting algo available")
             self._cmd_handler_wait_event.set()
 
+        logger.debug("waiting algo available")
         wait_algo()
 
         if not self._cmd_handler_wait_event.wait(5):

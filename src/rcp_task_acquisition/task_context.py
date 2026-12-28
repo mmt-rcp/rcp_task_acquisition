@@ -2,6 +2,8 @@ import dataclasses
 import datetime
 from pathlib import Path
 
+import math
+
 from rcp_task_acquisition.models.participant import Participant
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig, no_task_config
 from rcp_task_acquisition.utils.config import CamerasDictConfig, HardwareDictConfig
@@ -16,6 +18,7 @@ class RcpTaskContext:
     notes: str = ""
     sessions_cnt: int = 0
     trials_cnt: int = 0
+    # trial_start_perf_c: float = math.nan
     start_time: datetime.datetime = dataclasses.field(default_factory=datetime.datetime.now)
     session_nbr: int = -1
     trial_nbr: int = 1

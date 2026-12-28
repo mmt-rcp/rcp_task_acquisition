@@ -4,6 +4,7 @@ from typing import Generic, TypeVar, Generator, Any
 from PySide6 import QtWidgets, QtCore
 
 from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.helpers import format_delay
 from rcp_task_acquisition.tasks_definitions import (
     calibrate,
     naturalistic_speech_task_config,
@@ -47,18 +48,29 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
         ui.task_name_label.setText(self.task_config.name)
         ui.video_instruction_groupbox.setVisible(False)
         trial_widget = TrialInnerWidget(ui.outer_widget, self.ui_class)
-        ui.outer_widget.layout().replaceWidget(ui.trial_inner_widget, trial_widget)
+        ui.outer_layout.replaceWidget(ui.trial_inner_widget, trial_widget)
+        ui.outer_widget.setContentsMargins(0, 0, 0, 0)
         ui.trial_inner_widget.close()
         ui.trial_inner_widget = trial_widget
+        trial_widget.setContentsMargins(0, 0, 0, 0)
+        layout = trial_widget.layout()
+        if layout is not None:
+            layout.setContentsMargins(0, 0, 0, 0)
+            trial_widget.setLayout(layout)
+        trial_widget.update()
         self._timer_1s = QtCore.QTimer()
         self._timer_1s.setInterval(1000)
         self._timer_1s.timeout.connect(self.on_1s_timer)
-        self._trial_elapsed_seconds = 0
+        self._trial_elapsed_seconds: float = 0
         self.register_core(core, force=True)
         self.setup_ui()
+        self.update()
 
     def setup_ui(self) -> None:
         """For subclasses"""
+
+    def get_trial_timer_label_duration(self) -> float:
+        return self._trial_elapsed_seconds
 
     def register_core(self, core: RcpCore, *, force: bool = False):
         if core == self._core and not force:
@@ -80,6 +92,16 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
                 assert isinstance(child, QtWidgets.QWidget)
                 yield child
 
+    def _set_trial_num_label_value(self, value: int) -> None:
+        trial_num_label: QtWidgets.QLabel | None = getattr(self.trial_ui, "trial_num_label", None)
+        if trial_num_label is not None:
+            trial_num_label.setText(f"Trial #{value}")
+
+    def _set_trial_timer_label_value(self, value: float) -> None:
+        timer_label: QtWidgets.QLabel | None = getattr(self.trial_ui, "timer_label", None)
+        if timer_label is not None:
+            timer_label.setText(f"Time: {format_delay(value)}")
+
     def on_task_launched(self) -> None:
         pass
 
@@ -87,12 +109,16 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
         self.ui.begin_stop_trial_button.setEnabled(not self._core.hardware_test_running)
 
     def on_trial_started(self) -> None:
+        self._trial_elapsed_seconds = 0
+        ui = self.trial_ui
+        task_ctx = self._core.task_run_ctx
+        self._set_trial_num_label_value(task_ctx.trial_nbr)
+        self._set_trial_timer_label_value(self.get_trial_timer_label_duration())
         add = self._trial_started_disabled_items.append
         for child in self.trial_controls:
             if child.isVisible():
                 child.setEnabled(False)
                 add(child)
-        self._trial_elapsed_seconds = 0
         self._timer_1s.start()
         with signals_blocked(self.ui.begin_stop_trial_button) as elem:
             elem.setText("Stop Trial")
@@ -100,12 +126,14 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
 
     def on_trial_stopped(self) -> None:
         self._timer_1s.stop()
+        task_ctx = self._core.task_run_ctx
         for child in self._trial_started_disabled_items:
             child.setEnabled(True)
         self._trial_started_disabled_items.clear()
         with signals_blocked(self.ui.begin_stop_trial_button) as elem:
             elem.setText("Begin Trial")
             elem.setChecked(False)
+        self._set_trial_num_label_value(task_ctx.trial_nbr)
 
     def on_task_stopped(self) -> None:
         self.ui.begin_stop_trial_button.hide()
@@ -119,6 +147,7 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
 
     def on_1s_timer(self):
         self._trial_elapsed_seconds += 1
+        self._set_trial_timer_label_value(self.get_trial_timer_label_duration())
 
 
 def get_task_widget_class(task_code) -> type[TaskTrialWidget]:

@@ -7,11 +7,11 @@ from rcp_task_acquisition.ui.task_trial_widget import TaskTrialWidget
 from rcp_task_acquisition.tasks.NaturalisticSpeech import constants
 from rcp_task_acquisition.tasks_definitions import naturalistic_speech_task_config
 
-from .ui_form import Ui_naturalistic_speech_widget
+from .ui_form import Ui_NaturalisticSpeechForm
 
 
-class NaturalisticSpeechWidget(TaskTrialWidget[Ui_naturalistic_speech_widget]):
-    ui_class = Ui_naturalistic_speech_widget
+class NaturalisticSpeechWidget(TaskTrialWidget[Ui_NaturalisticSpeechForm]):
+    ui_class = Ui_NaturalisticSpeechForm
 
     task_config = naturalistic_speech_task_config
 
@@ -44,19 +44,6 @@ class NaturalisticSpeechWidget(TaskTrialWidget[Ui_naturalistic_speech_widget]):
             "show_image": is_img,
             "photo": photo,
         }
-
-    def on_1s_timer(self):
-        super().on_1s_timer()
-        mins = self._trial_elapsed_seconds // 60
-        secs = self._trial_elapsed_seconds % 60
-        self.trial_ui.timer_label.setText(f"Time: {mins} mins, {secs} secs")
-
-    def on_trial_started(self) -> None:
-        super().on_trial_started()
-        task_ctx = self._core.task_run_ctx
-        trial_ui = self.trial_ui
-        trial_ui.trial_num_label.setText(f"Trial #{task_ctx.trial_nbr}")
-        trial_ui.timer_label.setText("Time: 0 mins, 0 secs")
 
 
 Widget = NaturalisticSpeechWidget

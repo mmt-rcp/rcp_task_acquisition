@@ -5,6 +5,15 @@ from . import calibrate, all_hardware
 from ..tasks.definitions import TaskTrialClassConfig
 
 
+__all__ = [
+    "calibrate",
+    "all_hardware",
+    "naturalistic_speech_task_config",
+    "diadochokinesis_task_config",
+    "motor_task_finger_taps_task_config",
+]
+
+
 naturalistic_speech_task_config = TaskTrialClassConfig(
     "naturalistic_speech",
     "Naturalistic Speech",
@@ -17,15 +26,6 @@ diadochokinesis_task_config = TaskTrialClassConfig("diadochokinesis", "Diadochok
 
 motor_task_finger_taps_task_config = TaskTrialClassConfig(
     "motor_task_finger_taps",
-    "Finger Tap: Motor Variant",
+    "Motor Task Finger Taps",
     "fingertapmotor",
 )
-
-
-__all__ = [
-    "calibrate",
-    "all_hardware",
-    "naturalistic_speech_task_config",
-    "diadochokinesis_task_config",
-    "motor_task_finger_taps_task_config",
-]
