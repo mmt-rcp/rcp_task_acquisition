@@ -368,7 +368,7 @@ class multiCam_DLC_Cam(ProcessWithLogging):
             img_count_idx += 1
 
             p_now = time.perf_counter()
-            if img_count_idx < 5:
+            if img_count_idx < 2:
                 logger.debug("img #%s: frame_id=%s ts=%s", img_count_idx, frame_id, timestamp_secs)
 
             if async_writer is not None:
