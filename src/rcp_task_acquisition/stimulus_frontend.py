@@ -32,7 +32,7 @@ logger = get_logger(__name__)
 
 
 def get_stimulus_task_class(task_code) -> type["StimulusBase"]:
-    task_mod = importlib.import_module(f"rcp_task_acquisition.stimulus.{task_code}")
+    task_mod = importlib.import_module(f"rcp_task_acquisition.new_tasks.{task_code}.stimulus")
     return task_mod.StimulusTask
 
 

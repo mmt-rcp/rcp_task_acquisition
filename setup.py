@@ -10,7 +10,14 @@ from setuptools.command.build_ext import build_ext
 
 this_dir = Path(__file__).parent
 
-ui_dir = this_dir.joinpath("src/rcp_task_acquisition/ui")
+rcp_top_src_dir = this_dir.joinpath("src/rcp_task_acquisition")
+
+ui_dir = rcp_top_src_dir.joinpath("ui")
+
+ui_globs = [
+    ui_dir,
+    rcp_top_src_dir.joinpath("new_tasks"),
+]
 
 
 class BuildQt(Command):
@@ -70,15 +77,16 @@ class BuildQt(Command):
 
     def run(self):
         # compile ui files
-        for infile in self._UI_PATH.rglob("*.ui"):
-            outfile = infile.parent.joinpath(f"ui_{infile.name[:-3]}.py")
-            rel = infile.relative_to(self._UI_PATH)
-            out_rel = outfile.relative_to(self._UI_PATH)
-            if outfile.exists() and outfile.stat().st_mtime > infile.stat().st_mtime:
-                print(f"skipping {rel} as output ui is more recent")
-            else:
-                print(f"Compiling: {rel} -> {out_rel}")
-                self._compile_ui(infile, outfile)
+        for path_glob in ui_globs:
+            for infile in path_glob.rglob("*.ui"):
+                outfile = infile.parent.joinpath(f"ui_{infile.name[:-3]}.py")
+                rel = infile.relative_to(rcp_top_src_dir)
+                out_rel = outfile.relative_to(rcp_top_src_dir)
+                if outfile.exists() and outfile.stat().st_mtime > infile.stat().st_mtime:
+                    print(f"skipping {rel} as output ui is more recent")
+                else:
+                    print(f"Compiling: {rel} -> {out_rel}")
+                    self._compile_ui(infile, outfile)
 
         # build qt resource files
         # for infile in glob(os.path.join(self._QRC_PATH, '*.qrc')):

@@ -1,13 +1,13 @@
 from typing import Any
 
-from PySide6 import QtWidgets, QtGui
+from PySide6 import QtGui
 
-from rcp_task_acquisition.core import RcpCore
 from rcp_task_acquisition.ui.task_trial_widget import TaskTrialWidget
-from rcp_task_acquisition.ui.tasks.ui_naturalistic_speech import Ui_naturalistic_speech_widget
 
 from rcp_task_acquisition.tasks.NaturalisticSpeech import constants
 from rcp_task_acquisition.tasks_definitions import naturalistic_speech_task_config
+
+from .ui_form import Ui_naturalistic_speech_widget
 
 
 class NaturalisticSpeechWidget(TaskTrialWidget[Ui_naturalistic_speech_widget]):

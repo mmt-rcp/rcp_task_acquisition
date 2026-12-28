@@ -1,3 +1,4 @@
+import importlib
 from typing import Generic, TypeVar, Generator, Any
 
 from PySide6 import QtWidgets, QtCore
@@ -122,12 +123,14 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
 
 def get_task_widget_class(task_code) -> type[TaskTrialWidget]:
 
+    try:
+        # pkg = importlib.import_module(f"rcp_task_acquisition.new_tasks.{task_code}")
+        widget_mod = importlib.import_module(f"rcp_task_acquisition.new_tasks.{task_code}.widget")
+        return widget_mod.Widget
+    except ModuleNotFoundError:
+        pass
+
     match task_code:
-        case naturalistic_speech_task_config.code:
-            from .tasks.naturalistic_speech_widget import NaturalisticSpeechWidget
-
-            return NaturalisticSpeechWidget
-
         case calibrate.calibrate_face_task_config.code:
             from .tasks.calibrate_widget import CalibrateFaceWidget
 
@@ -142,16 +145,6 @@ def get_task_widget_class(task_code) -> type[TaskTrialWidget]:
             from .tasks.calibrate_widget import CalibrateTripodWidget
 
             return CalibrateTripodWidget
-
-        case diadochokinesis_task_config.code:
-            from .tasks.diadochokinesis_widget import DiadochokinesisWidget
-
-            return DiadochokinesisWidget
-
-        case motor_task_finger_taps_task_config.code:
-            from .tasks.motor_task_finger_taps_widget import MotorTaskFingerTapsWidget
-
-            return MotorTaskFingerTapsWidget
 
     logger.verbose("using TaskTrialWidget for %s", task_code)
 

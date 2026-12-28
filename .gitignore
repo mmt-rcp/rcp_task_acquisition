@@ -5,6 +5,7 @@ config_files/
 
 src/rcp_task_acquisition/ui/ui_*.py
 src/rcp_task_acquisition/ui/tasks/ui_*.py
+src/rcp_task_acquisition/new_tasks/*/ui_*.py
 # generated ui .py files from .ui
 
 /D:\\RawDataLocal/

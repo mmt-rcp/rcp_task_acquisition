@@ -2,15 +2,14 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
-
 import pyqtgraph as pg
+from PIL import Image
 from PySide6 import QtCore
 
 from rcp_task_acquisition.stimulus_frontend import StimulusBase, StimulusRunner
 
 
-class StimulusTask(StimulusBase):
+class NaturalisticSpeechStimulus(StimulusBase):
     def __init__(self, runner: StimulusRunner) -> None:
         super().__init__(runner)
         self.photo: Path = Path()
@@ -135,3 +134,6 @@ class StimulusTask(StimulusBase):
             target_data_h,
         )
         self._img_item.setRect(rect)
+
+
+StimulusTask = NaturalisticSpeechStimulus
