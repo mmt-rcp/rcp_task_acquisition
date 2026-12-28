@@ -308,6 +308,9 @@ def relay_to_ui(func):
 
 
 class StimulusFrontend(ProcessWithCommands):
+    """Main Stimulus Frontend, this is what's handling the patient monitor view itself"""
+
+    _algo: Algo
     _runner: StimulusRunner
     _cmd_handler_wait_event: threading.Event
 
@@ -319,7 +322,8 @@ class StimulusFrontend(ProcessWithCommands):
         self._shared = shared
         super().__init__()
 
-    def run(self) -> None:
+    def _pre_run(self) -> None:
+        super()._pre_run()
         sys.argv[0] = "RcpPatientMonitor"
         self._cmd_handler_wait_event = threading.Event()
         app = QApplication(sys.argv)
@@ -334,12 +338,14 @@ class StimulusFrontend(ProcessWithCommands):
         screens = QtGui.QGuiApplication.screens()
         if len(screens) > 1:
             window.show()
-        #
+
+    def run(self) -> None:
+        runner = self._runner
         try:
             while not self._exit_requested:
                 runner.run()
         finally:
-            algo.stop_algo_thread()
+            self._algo.stop_algo_thread()
             logger.debug("exiting stimulus frontend")
 
     @property
