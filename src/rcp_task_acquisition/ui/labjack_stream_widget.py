@@ -1,4 +1,8 @@
+import warnings
+
+import matplotlib as mpl
 import numpy as np
+
 from PySide6 import QtWidgets
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
@@ -6,13 +10,34 @@ from matplotlib.figure import Figure
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 
-from rcp_task_acquisition.utils import config, constants
 from rcp_task_acquisition.utils.constants import COLORS, PLOT_CONSTANTS, LINE_STYLES, PLOT_LENGTH
 from rcp_task_acquisition.utils.logger import get_logger
+
+
+mpl.rcParams["path.simplify"] = True
+mpl.rcParams["path.simplify_threshold"] = 1.0
+
 
 logger = get_logger(__name__)
 
 white_color = (0.09, 0.09, 0.09)
+
+
+def _downsample_minmax(y: np.ndarray, target_bins: int = 1000) -> tuple[np.ndarray, np.ndarray]:
+    n = len(y)
+    if n <= target_bins * 2:
+        return np.arange(n, dtype=np.float64), y
+    trim = (n // target_bins) * target_bins
+    reshaped = y[:trim].reshape(target_bins, -1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        y_min = np.nanmin(reshaped, axis=1)
+        y_max = np.nanmax(reshaped, axis=1)
+    y_dec = np.empty(target_bins * 2, dtype=np.float64)
+    y_dec[0::2] = y_min
+    y_dec[1::2] = y_max
+    x_dec = np.linspace(0, n - 1, target_bins * 2)
+    return x_dec, y_dec
 
 
 class LabJackStreamWidget(QtWidgets.QWidget):
@@ -118,9 +143,36 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         axes.yaxis.set_visible(False)
         axes.xaxis.set_visible(False)
         self._create_plot()
+        self._bg = None
+        self.canvas.mpl_connect("draw_event", self._on_draw_event)
+
+    def _on_draw_event(self, event) -> None:
+        # Snapshot everything static (background, custom X-axis, annotations, legend)
+        self._bg = self.canvas.copy_from_bbox(self.figure.bbox)
+        self._draw_animated_artists()
+
+    def _draw_animated_artists(self) -> None:
+        for line in self.lines:
+            if line.get_visible():
+                self.axes.draw_artist(line)
+        for const in self.constants:
+            if const.get_visible():
+                self.axes.draw_artist(const)
+        for tline in self.test_lines:
+            if tline.get_visible():
+                self.axes.draw_artist(tline)
+        if self.test_focus is not None and self.test_focus.get_visible():
+            self.axes.draw_artist(self.test_focus)
 
     def draw(self) -> None:
-        self.figure.canvas.draw()
+        # return
+        if self._bg is None:
+            self.canvas.draw()
+            return
+        # Fast path: restore static background and draw only active lines
+        self.canvas.restore_region(self._bg)
+        self._draw_animated_artists()
+        self.canvas.blit(self.figure.bbox)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -151,17 +203,21 @@ class LabJackStreamWidget(QtWidgets.QWidget):
             facecolor=(0.9, 0.9, 0.9),
         )
         self._legend = legend
+        self._bg = None
+        self.canvas.draw_idle()
         return legend
 
     def _create_plot(self) -> None:
         axes = self.axes
         arr_size = self.x_size
-        y_coords = list(np.array([np.nan] * arr_size))
-        x_coords = list(np.arange(0, arr_size))
+        y_coords = np.full(arr_size, np.nan, dtype=np.float64)
+        x_coords = np.arange(arr_size, dtype=np.float64)
 
         self._plot_constants(arr_size)
         for index, lj_input in enumerate(self.hardware_indices):
-            (plot,) = axes.plot(x_coords, y_coords, color=COLORS[self.color_index], lw=1)
+            (plot,) = axes.plot(
+                x_coords, y_coords, color=COLORS[self.color_index], lw=1, animated=True
+            )
             self.legend_lines.append(Line2D([], [], color=COLORS[self.color_index], lw=1))
             self.legend_labels.append("")
             self.lines.append(plot)
@@ -174,8 +230,8 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         self.canvas.draw_idle()
 
     def _plot_constants(self, arr_size: int) -> None:
-        y_coords = list(np.array([np.nan] * arr_size))
-        x_coords = list(np.arange(0, arr_size))
+        y_coords = np.full(arr_size, np.nan, dtype=np.float64)
+        x_coords = np.arange(arr_size, dtype=np.float64)
         line_weight = 1
         for index, _ in enumerate(PLOT_CONSTANTS):
             (plot,) = self.axes.plot(
@@ -185,6 +241,7 @@ class LabJackStreamWidget(QtWidgets.QWidget):
                 color=COLORS[self.color_index],
                 linestyle=LINE_STYLES[index],
                 lw=line_weight,
+                animated=True,
             )
             self.legend_lines.append(
                 Line2D(
@@ -240,7 +297,12 @@ class LabJackStreamWidget(QtWidgets.QWidget):
             x_coords = np.linspace(0, self.x_size, num=arr_size)
             y_coords = list(np.full(arr_size, np.nan))
             (plot,) = self.axes.plot(
-                x_coords, y_coords, lw=1, color=COLORS[self.color_index], label=f"_{name}"
+                x_coords,
+                y_coords,
+                lw=1,
+                color=COLORS[self.color_index],
+                label=f"_{name}",
+                animated=True,
             )
 
             self.test_legend_lines.append(Line2D([], [], lw=1, color=COLORS[self.color_index]))
@@ -253,6 +315,7 @@ class LabJackStreamWidget(QtWidgets.QWidget):
             color="white",
             lw=1,
             label="_Goal Focus",
+            animated=True,
         )
         self.test_legend_lines.append(Line2D([], [], lw=1, color="white"))
         self.test_legend_labels.append("Goal Setting")
@@ -268,9 +331,9 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         plot = self.lines[index]
         min_new = -1
         max_new = 7
-        # y_points = np.array(y_points)
         y_points = (((y_points - min_old) * (max_new - min_new)) / (max_old - min_old)) + min_new
-        plot.set_ydata(y_points)
+        x_dec, y_dec = _downsample_minmax(y_points, target_bins=1000)
+        plot.set_data(x_dec, y_dec)
         plot.set_visible(True)
 
     def update_constants(self, y_points, index: int, min_old, max_old) -> None:
@@ -278,10 +341,9 @@ class LabJackStreamWidget(QtWidgets.QWidget):
         # on the top half of the graph, and then plotting them
         max_new = 15 - (index * self.constants_step)
         min_new = 15 - (index * self.constants_step + self.constants_step)
-        # y_points = np.array(y_points)
         y_points = (((y_points - min_old) * (max_new - min_new)) / (max_old - min_old)) + min_new
-        # logger.debug("update_constants: idx=%s %s %s %s", index, min_new, max_new, y_points)
-        self.constants[index].set_ydata(y_points)
+        x_dec, y_dec = _downsample_minmax(y_points, target_bins=1000)
+        self.constants[index].set_data(x_dec, y_dec)
 
     def set_visible_const(self, index: int, is_visible: bool = True) -> None:
         self.constants[index].set_visible(is_visible)
