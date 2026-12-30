@@ -4,7 +4,8 @@ from PySide6 import QtWidgets, QtCore
 from PySide6.QtWidgets import QDialogButtonBox
 
 from rcp_task_acquisition.algo import put_to_algo
-from rcp_task_acquisition.core import RcpCore, CoreState
+from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.core_definitions import CoreState
 from rcp_task_acquisition.ui.cameras_widget import CamerasWidget, PatientCamerasView
 from rcp_task_acquisition.ui.helpers import center_window, call_on_gui, signals_blocked
 from rcp_task_acquisition.ui.task_trial_widget import (
@@ -326,6 +327,7 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
 
     @call_on_gui
     def _on_video_stopped(self, index: int):
+        # logger.debug("_on_video_stopped: %s", index)
         self._task_widget.on_video_stopped(index)
 
     def _begin_stop_trial(self):

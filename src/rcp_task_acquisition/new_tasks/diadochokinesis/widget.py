@@ -9,7 +9,8 @@ from rcp_task_acquisition.tasks_definitions import diadochokinesis_task_config
 from rcp_task_acquisition.ui.task_trial_widget import TaskTrialWidget
 
 from .ui_form import Ui_DiadochokinesisForm
-from ...core import RcpCore, CoreState
+from ...core import RcpCore
+from ...core_definitions import CoreState
 from ...tasks.Diadochokinesis.constants import (
     DDK_TRIALS_PER_SYLLABLE,
     DDK_TRIALS,
@@ -122,6 +123,7 @@ class DiadochokinesisWidget(TaskTrialWidget[Ui_DiadochokinesisForm]):
         self.trial_ui.next_trial_button.setEnabled(False)
 
     def on_video_stopped(self, index: int) -> None:
+        super().on_video_stopped(index)
         self.trial_ui.next_trial_button.setEnabled(not self._core.hardware_test_running)
 
 

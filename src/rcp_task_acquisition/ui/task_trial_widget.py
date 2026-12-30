@@ -5,7 +5,8 @@ from typing import Generic, TypeVar, Generator, Any
 
 from PySide6 import QtWidgets, QtCore
 
-from rcp_task_acquisition.core import RcpCore, CoreState
+from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.core_definitions import CoreState
 from rcp_task_acquisition.helpers import format_delay
 from rcp_task_acquisition.tasks_definitions import (
     calibrate,
@@ -107,14 +108,15 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
         """For subclasses"""
         return Path(f"/notexist/notexist{index}")
 
-    def _handle_play_video_button(self, index: int, toggled: bool):
+    def _handle_play_video_button(self, index: int, toggled: bool) -> None:
+        logger.debug("_handle_play_video_button: idx=%s toggled=%s", index, toggled)
         if toggled:
             path = self.get_video_path(index)
             self._core.play_video(path, index=index)
         else:
             self._core.stop_video()
 
-    def _handle_pause_video_button(self, paused: bool):
+    def _handle_pause_video_button(self, paused: bool) -> None:
         self._core.pause_video(paused)
 
     def get_task_timer_label_duration(self) -> float:
@@ -216,6 +218,7 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
         self._set_trial_timer_label_value(self.get_trial_timer_label_duration())
 
     def on_video_playing(self, path: Path, *, index: int = 0) -> None:
+        logger.debug("on_video_playing: index=%s path=%s", index, path)
         self.ui.begin_stop_trial_button.setEnabled(False)
         for idx, widget in enumerate(self._video_control_widgets):
             ui = widget.ui
@@ -226,15 +229,16 @@ class TaskTrialWidget(QtWidgets.QWidget, Generic[TrialUiType]):
                 ui.play_button.setEnabled(False)
 
     def on_video_stopped(self, index: int) -> None:
+        # logger.debug("on_video_stopped: idx=%s", index)
         self.ui.begin_stop_trial_button.setEnabled(not self._core.hardware_test_running)
         for idx, widget in enumerate(self._video_control_widgets):
             ui = widget.ui
             if idx == index:
-                with signals_blocked(ui.pause_button) as elem:
-                    elem.setEnabled(False)
-                    elem.setChecked(False)
                 with signals_blocked(ui.play_button) as elem:
                     elem.setText("Play")
+                    elem.setChecked(False)
+                with signals_blocked(ui.pause_button) as elem:
+                    elem.setEnabled(False)
                     elem.setChecked(False)
             else:
                 ui.play_button.setEnabled(True)

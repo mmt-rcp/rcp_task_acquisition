@@ -20,7 +20,7 @@ from pyqtgraph import PlotItem
 
 from rcp_task_acquisition.algo import Algo, put_to_algo
 from rcp_task_acquisition.models.StimulusThread import StimulusResponse
-from rcp_task_acquisition.shared import RcpSharedState
+from rcp_task_acquisition.shared import RcpSharedState, RcpProcInterface
 from rcp_task_acquisition.sound import play_wave
 from rcp_task_acquisition.ui.helpers import (
     call_on_gui,
@@ -176,20 +176,7 @@ class StimulusWindow(QtWidgets.QFrame):
         item.setZValue(1000)
         item.setSize(self.size())
         scene.addItem(item)
-
-        def on_media_status_changed(status):
-            meds = QMediaPlayer.MediaStatus
-            logger.notice("on_media_status_changed %s", status)
-            if status == meds.EndOfMedia:
-                logger.verbose("Video finished playing!")
-            elif status == meds.InvalidMedia:
-                logger.warning("Invalid media %s", path)
-            else:
-                return
-
-        item.player.mediaStatusChanged.connect(on_media_status_changed)
-        item.player.play()
-        logger.debug("playing %s", path)
+        logger.debug("added play to %s", path)
         self._video_item = item
         return item
 
@@ -208,10 +195,12 @@ class StimulusRunner:
         app: QApplication,
         window: StimulusWindow,
         shared: RcpSharedState,
+        core_iface: RcpProcInterface,
         exit_requested: Callable[[], bool],
     ) -> None:
         self.window = window
         self._shared = shared
+        self._core_iface = core_iface
         self._app = app
         self._trial_running = False
         self._stimulus: StimulusBase | None = None
@@ -348,7 +337,7 @@ class StimulusRunner:
                     stim.play_stop_beep()
                 self._trial_running = False
                 if not self.task_end_was_requested:
-                    self._shared.put_to_main(StimulusResponse.STIMULUS_SELF_EXITED)
+                    self._core_iface.stimulus_self_exited()
 
             self.put_to_ui(finally_f)
 
@@ -375,8 +364,10 @@ class StimulusFrontend(ProcessWithCommands):
         self,
         *,
         shared: RcpSharedState,
+        core_iface: RcpProcInterface,
     ):
         self._shared = shared
+        self._core_iface = core_iface
         super().__init__()
 
     def _pre_run(self) -> None:
@@ -389,7 +380,13 @@ class StimulusFrontend(ProcessWithCommands):
         window = StimulusWindow()
         window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         #
-        self._runner = StimulusRunner(app, window, self._shared, lambda: self._exit_requested)
+        self._runner = StimulusRunner(
+            app,
+            window,
+            self._shared,
+            self._core_iface,
+            lambda: self._exit_requested,
+        )
         #
         screens = QtGui.QGuiApplication.screens()
         if len(screens) > 1:
@@ -397,6 +394,7 @@ class StimulusFrontend(ProcessWithCommands):
 
     def run(self) -> None:
         runner = self._runner
+        self._core_iface.ping()
         try:
             runner.run()
         finally:
@@ -470,31 +468,32 @@ class StimulusFrontend(ProcessWithCommands):
         self.wait_algo(timeout=2)
         return self._runner.stimulus.get_results()
 
+    def _media_status_changed(self, status):
+        logger.debug("media status changed to %s", status)
+        meds = QMediaPlayer.MediaStatus
+        iface = self._core_iface
+        if status == meds.EndOfMedia:
+            iface.video_stopped()
+        elif status == meds.InvalidMedia:
+            iface.video_error("InvalidMedia")
+            iface.video_stopped()
+        else:
+            return
+        self.window.remove_video_item()
+
     @is_cmd
     @relay_to_ui
     def play_video(self, path: Path) -> None:
         item = self._runner.window.play_video(path)
-
-        def med_status_changed(status):
-            logger.notice("med status changed to %s", status)
-            meds = QMediaPlayer.MediaStatus
-            if status == meds.EndOfMedia:
-                self._shared.put_to_main(StimulusResponse.VIDEO_STOPPED)
-            elif status == meds.InvalidMedia:
-                self._shared.put_to_main(StimulusResponse.VIDEO_ERROR)
-                self._shared.put_to_main(StimulusResponse.VIDEO_STOPPED)
-            else:
-                return
-            self.window.remove_video_item()
-
-        item.player.mediaStatusChanged.connect(med_status_changed)
+        item.player.mediaStatusChanged.connect(self._media_status_changed)
+        item.player.play()
 
     @is_cmd
     @relay_to_ui
     def stop_video(self) -> None:
         self.window.stop_video()
         self.window.remove_video_item()
-        self._shared.put_to_main(StimulusResponse.VIDEO_STOPPED)
+        self._core_iface.video_stopped()
 
     @is_cmd
     @relay_to_ui
@@ -533,9 +532,12 @@ def main():
 
     window.keyPressEvent = key_pressed
     window.show()
-    ret = -1
+
     try:
         ret = app.exec()
+    except BaseException as err:
+        logger.exception("Fatal error: %s", err)
+        ret = -1
     finally:
         app.closeAllWindows()
         app = None

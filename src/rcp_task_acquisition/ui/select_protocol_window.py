@@ -1,7 +1,8 @@
 import time
 from PySide6 import QtWidgets
 
-from rcp_task_acquisition.core import RcpCore, CoreState
+from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.core_definitions import CoreState
 from rcp_task_acquisition.models.participant import Participant, no_participant, ParticipantIdType
 from rcp_task_acquisition.tasks_definitions.all_hardware import all_hardware_task_config
 from rcp_task_acquisition.ui.add_participant_window import AddParticipantWindow

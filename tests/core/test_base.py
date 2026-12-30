@@ -4,7 +4,8 @@ from math import isfinite
 import math
 import pytest
 
-from rcp_task_acquisition.core import RcpCore, CoreState
+from rcp_task_acquisition.core import RcpCore
+from rcp_task_acquisition.core_definitions import CoreState
 from rcp_task_acquisition.models.participant import no_participant, Participant
 from rcp_task_acquisition.utils.dict import dataclass_to_dict
 

@@ -5,7 +5,8 @@ from PySide6 import QtWidgets, QtCore
 from .helpers import call_on_gui, signals_blocked
 from .labjack_stream_widget import LabJackStreamWidget
 from .ui_labjack_widget import Ui_Form
-from ..core import RcpCore, CoreState
+from ..core import RcpCore
+from ..core_definitions import CoreState
 from ..utils.logger import get_logger
 from ..utils.observable_object import unregister_events_callbacks, register_events_callbacks
 
@@ -164,7 +165,8 @@ class LabJackWidget(QtWidgets.QWidget):
             lj_panel.set_visible_const(index)
             arr_step += arr_length
 
-        self.ui.labjack_panel.draw()
+        # self.ui.labjack_panel.draw()
+        self.ui.labjack_panel.canvas.draw_idle()
 
         return
         if not self.hardware_test.value:

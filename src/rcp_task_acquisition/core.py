@@ -1,8 +1,6 @@
 import datetime
-import enum
 import functools
 import importlib
-import multiprocessing as mp
 import queue
 import shutil
 import threading
@@ -10,7 +8,7 @@ import time
 from collections.abc import Callable
 from datetime import timezone
 from pathlib import Path
-from typing import Protocol, ParamSpec, TypeVar, Generic, Concatenate, Any
+from typing import Protocol, ParamSpec, TypeVar, Any
 
 import math
 
@@ -18,12 +16,12 @@ import numpy as np
 
 from rcp_task_acquisition.algo import put_to_algo
 from rcp_task_acquisition.cameras_frontend import CamerasFrontend
+from rcp_task_acquisition.core_definitions import CoreState, StopTrialSource
 from rcp_task_acquisition.labjack_frontend import LabJackFrontend
 from rcp_task_acquisition.models.ParticipantDatabase import ParticipantDatabase
 from rcp_task_acquisition.models.SerialDevice import SerialDevice
-from rcp_task_acquisition.models.StimulusThread import StimulusResponse
 from rcp_task_acquisition.models.participant import Participant, ParticipantIdType, no_participant
-from rcp_task_acquisition.shared import RcpSharedState
+from rcp_task_acquisition.shared import RcpSharedState, RcpProcInterface
 from rcp_task_acquisition.stimulus_frontend import StimulusFrontend
 from rcp_task_acquisition.task_context import RcpTaskContext
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
@@ -32,7 +30,7 @@ from rcp_task_acquisition.utils.task_acquisistion_version import __version__
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.observable_object import EventHandler, ObservableObject
 from rcp_task_acquisition.utils.run_context import RcpRunContext
-from rcp_task_acquisition.utils.typing import OkCallback, void_ok_callback, SharedEvent
+from rcp_task_acquisition.utils.typing import OkCallback, void_ok_callback
 from rcp_task_acquisition.utils.with_handler import ExceptionCatcher
 
 logger = get_logger(__name__)
@@ -96,19 +94,6 @@ class RcpCoreEvents(ObservableObject):
     video_stopped: Callable[[int], None]
 
 
-class CoreState(str, enum.Enum):
-    IDLE = "idle"  # in launch window
-    TASK_LAUNCHED = "task_launched"  # in task master window
-    TASK_RUNNING = "task_running"  # task started
-    TASK_TRIAL_RUNNING = "task_trial_running"  # trial started/running
-    EXIT = "exit"
-
-
-class StopTrialSource(str, enum.Enum):
-    OPERATOR = "operator"
-    STIMULUS = "stimulus"
-
-
 err_catcher = ExceptionCatcher(logger=logger)
 
 
@@ -133,10 +118,13 @@ def perform_with_callback(
 
 
 class RcpCore:
+    """Core Logic Interface Handling"""
+
     def __init__(self, rcp_context: RcpRunContext):
         self.events = RcpCoreEvents()
         self._ctx = rcp_context
         self._state = CoreState.IDLE
+        self._task_exiting = False
         self._administrator_id = ""
         self._selected_task_code: str = ""
         self._selected_patient: Participant | None = None
@@ -149,8 +137,11 @@ class RcpCore:
         self._video_playing_index: int = -1
         #
         shared = self._shared_state = RcpSharedState()
+        self._proc_iface = RcpProcInterface(self)
         self._message_handler_thread = threading.Thread(
-            target=self._handle_message_queue, daemon=True
+            target=self._handle_message_queue,
+            daemon=True,
+            name="message_queue_handler",
         )
         self._message_handler_thread.start()
         #
@@ -166,10 +157,16 @@ class RcpCore:
             grasp_ready=shared.grasp_ready,
         )
         self._cams_front = CamerasFrontend(rcp_context=rcp_context)
-        self._task_exiting = False
         self._task_run_ctx = RcpTaskContext(patient=no_participant)
-        self._stimulus_frontend = StimulusFrontend(shared=shared)
+        self._stimulus_frontend = StimulusFrontend(shared=shared, core_iface=self._proc_iface)
         self._stimulus_frontend.start()
+
+    def video_stopped(self):
+        self.events.video_stopped(self._video_playing_index)
+        self._video_playing_index = -1
+
+    def video_error(self, error: str):
+        logger.error("video_error reported: %s", error)
 
     def _handle_message_queue(self):
         logger.info("starting handling messages")
@@ -179,22 +176,18 @@ class RcpCore:
                 raw = get(timeout=1)
             except queue.Empty:
                 continue
-            logger.debug("received message: %s", raw)
+            logger.debug("received message: %r", raw)
             if raw is None:
                 break
-            if isinstance(raw, StimulusResponse):
-                if raw == StimulusResponse.STIMULUS_SELF_EXITED:
-                    self.stop_trial(source=StopTrialSource.STIMULUS, sender="stimulus")
-                elif raw in {
-                    StimulusResponse.VIDEO_STOPPED,
-                    # StimulusResponse.VIDEO_ERROR,
-                }:
-                    self.events.video_stopped(self._video_playing_index)
-                    self._video_playing_index = -1
-                else:
-                    logger.error("unhandled stimulus response: %s", raw)
+            if isinstance(raw, tuple):
+                func_name, args, kwargs = raw
+                meth = getattr(self._proc_iface, func_name)
+                try:
+                    meth(*args, **kwargs)
+                except Exception as err:
+                    logger.exception("%s: %s ; but continuing", func_name, err)
             else:
-                logger.error("unhandled stimulus response: %r", raw)
+                logger.warning("unhandled stimulus response: %r", raw)
 
     def _create_metadata(self, meta: dict[str, Any]):
         user_cfg = self._ctx.user_config
@@ -246,6 +239,10 @@ class RcpCore:
     @property
     def context(self) -> RcpRunContext:
         return self._ctx
+
+    @property
+    def shared_state(self) -> RcpSharedState:
+        return self._shared_state
 
     @property
     def task_run_ctx(self) -> RcpTaskContext:
