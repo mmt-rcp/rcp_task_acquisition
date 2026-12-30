@@ -137,13 +137,7 @@ class RcpCore:
         self._video_playing_index: int = -1
         #
         shared = self._shared_state = RcpSharedState()
-        self._proc_iface = RcpProcInterface(self)
-        self._message_handler_thread = threading.Thread(
-            target=self._handle_message_queue,
-            daemon=True,
-            name="message_queue_handler",
-        )
-        self._message_handler_thread.start()
+        proc_iface = self._proc_iface = RcpProcInterface(self)  # maybe should put to end
         #
         self._serial_dev = SerialDevice()
         self._lj_msg = None
@@ -158,7 +152,7 @@ class RcpCore:
         )
         self._cams_front = CamerasFrontend(rcp_context=rcp_context)
         self._task_run_ctx = RcpTaskContext(patient=no_participant)
-        self._stimulus_frontend = StimulusFrontend(shared=shared, core_iface=self._proc_iface)
+        self._stimulus_frontend = StimulusFrontend(shared=shared, core_iface=proc_iface)
         self._stimulus_frontend.start()
 
     def video_stopped(self):
@@ -167,27 +161,6 @@ class RcpCore:
 
     def video_error(self, error: str):
         logger.error("video_error reported: %s", error)
-
-    def _handle_message_queue(self):
-        logger.info("starting handling messages")
-        get = self._shared_state.main_message_queue.get
-        while True:
-            try:
-                raw = get(timeout=1)
-            except queue.Empty:
-                continue
-            logger.debug("received message: %r", raw)
-            if raw is None:
-                break
-            if isinstance(raw, tuple):
-                func_name, args, kwargs = raw
-                meth = getattr(self._proc_iface, func_name)
-                try:
-                    meth(*args, **kwargs)
-                except Exception as err:
-                    logger.exception("%s: %s ; but continuing", func_name, err)
-            else:
-                logger.warning("unhandled stimulus response: %r", raw)
 
     def _create_metadata(self, meta: dict[str, Any]):
         user_cfg = self._ctx.user_config
@@ -301,7 +274,8 @@ class RcpCore:
         self._serial_dev.close()
         self._cams_front.deinitialize()
         self._labjack.stop_labjack()
-        self._shared_state.put_to_main(None)
+        self._proc_iface.close()
+        self._proc_iface.join()
         self._state = CoreState.EXIT
         self.events.app_exited()
 
