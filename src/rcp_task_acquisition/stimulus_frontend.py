@@ -48,6 +48,7 @@ class StimulusBase:
     def __init__(self, runner: "StimulusRunner"):
         self._runner = runner
         self._window = runner.window
+        self._done_event = threading.Event()
         self.log = get_logger(self.__class__.__module__)
 
     def exec_trial(self) -> None:
@@ -211,6 +212,7 @@ class StimulusRunner:
         self.exit_requested = exit_requested
         self._ui_actions_queue = queue.Queue[Any](maxsize=8)
         self.task_end_was_requested = False
+        self._trial_start_perf_c = time.perf_counter()
 
     @property
     def shared(self) -> RcpSharedState:
@@ -234,13 +236,15 @@ class StimulusRunner:
                 self._check_ui_actions(timeout=check_delay)
             else:
                 time.sleep(check_delay)
-            if self.is_task_end_requested():
+            if self.is_task_end_requested(check_ui=False):
                 break
             if time.perf_counter() > p_end:
                 return False
         return True
 
-    def is_task_end_requested(self) -> bool:
+    def is_task_end_requested(self, check_ui: bool = True) -> bool:
+        if check_ui and threading.current_thread() is threading.main_thread():
+            self._check_ui_actions(timeout=0)
         return self.trial_stop_event.is_set() or self.exit_requested()
 
     def put_to_ui(self, action, *, timeout=0.1):
@@ -306,6 +310,9 @@ class StimulusRunner:
         logger.notice("initialized stimulus %s", task_cls.__name__)
         self.trial_number = 0
 
+    def get_trial_clock_value(self):
+        return time.perf_counter() - self._trial_start_perf_c
+
     def run_trial(self, state: dict[str, Any]) -> None:
         if self._trial_running:
             raise RuntimeError("refusing run trial when trial running")
@@ -319,6 +326,7 @@ class StimulusRunner:
             stim.play_start_beep()
         plot = self.window.plot
         save_err = None
+        self._trial_start_perf_c = time.perf_counter()
         try:
             stim.exec_trial()
         except Exception as err:

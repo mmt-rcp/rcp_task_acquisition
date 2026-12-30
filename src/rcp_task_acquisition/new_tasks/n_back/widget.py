@@ -21,7 +21,7 @@ class NBackWidget(TaskTrialWidget[Ui_NBackForm]):
         ui = self.trial_ui
         trial_type = "practice" if ui.practice_radio.isChecked() else "real"
         return {
-            "real": trial_type,
+            "mode": trial_type,
             "type": ui.type_combo.currentText(),
         }
 
