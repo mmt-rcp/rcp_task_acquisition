@@ -123,11 +123,12 @@ class ProcessWithCommands(ProcessWithLogging):
             self._locals.wait_ack_timeout = prev_timeout
 
     @staticmethod
-    def relay_to(func=None, *, timeout: float = 1, get_result: bool = False):
+    def relay_to(func_in=None, *, timeout: float = 1, get_result: bool = False):
         """Decorator to relay (without waiting result) a function call to the process"""
 
         def wrapper(func):
 
+            @functools.wraps(func)
             def wrapped(self: "ProcessWithCommands", *args, **kwargs):
                 if self.pid == os.getpid():
                     return func(self, *args, **kwargs)
@@ -165,10 +166,10 @@ class ProcessWithCommands(ProcessWithLogging):
 
             return wrapped
 
-        if func is None:
+        if func_in is None:
             return wrapper
         else:
-            return wrapper(func)
+            return wrapper(func_in)
 
     def _pre_run(self) -> None:
         """For subclasses to customize"""
