@@ -357,8 +357,8 @@ class TaskMasterWindow(QtWidgets.QMainWindow):
                 new_frames = True
         if new_frames:
             for widget in self.ui.cameras_widget, self._patient_cams_view:
-                for cam, frame in zip(selected_cams, widget.frames):
-                    frame.set_data(cam.frame)
+                # for cam, frame in zip(selected_cams, widget.frames):
+                #     frame.set_data(cam.frame)
                 widget.draw()
 
     def closeEvent(self, event):

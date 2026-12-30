@@ -1,16 +1,7 @@
 import numpy as np
-
-import matplotlib as mpl
-import matplotlib.axes
-import matplotlib.image
-import matplotlib.text
-import matplotlib.backend_bases
-
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.figure import Figure
-
-from PySide6.QtGui import QResizeEvent
-from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
+from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QResizeEvent
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QWidget
 
 from rcp_task_acquisition.models.Crop import Crop
 from rcp_task_acquisition.ui.helpers import center_window_on_patient_screen
@@ -20,161 +11,158 @@ from rcp_task_acquisition.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-class CamerasWidget(QFrame):
-    """2-cams viewer"""
+class _SingleCameraPane(QWidget):
+    """Lightweight native Qt renderer for a single camera feed + label + crop overlay."""
 
-    def __init__(self, parent: QWidget | None = None):
-        self.axes: list[matplotlib.axes.Axes] = []
-        self.texts: list[matplotlib.text.Text] = []
-        self.frames: list[matplotlib.image.AxesImage] = []
-        self.crop = Crop()
+    def __init__(self, label: str, parent: QWidget | None = None):
         super().__init__(parent)
-        # equivalent of wx.SUNKEN_BORDER
-        self.setFrameStyle(QFrame.Shape.Panel | QFrame.Shadow.Sunken)
+        self.label = label
+        self._qimage: QImage | None = None
+        self._frame_ref: np.ndarray | None = None
+        self.crop_rect_norm: tuple[float, float, float, float] | None = None
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-        self.figure = Figure()
-        self.canvas = FigureCanvas(self.figure)
-        self.canvas.setParent(self)
-        # figure.patch facecolor is "none" (see updateImage), so let the
-        # widget background show through as well
-        self.canvas.setStyleSheet("background-color: transparent;")
+    def sizeHint(self) -> QSize:
+        return QSize(320, 240)
 
-        # equivalent of sizer.Add(canvas, 1, wx.GROW)
-        layout = self.content_layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.canvas, 1)
-        self.setContentsMargins(0, 0, 0, 0)
-        """
-        Switching to a toggle method so there will always be only 2 cameras at a time
-        """
-        column_count = 2
-        row_pos = 0.005
-        row_inc = 0.5
-        # self.figure.clear()
-        self.figure.patch.set_facecolor("none")
-        props = {
-            "boxstyle": "square",
-            "facecolor": (0.8, 0.8, 0.8),
-            "edgecolor": (0.1, 0.1, 0.1),
-            "alpha": 0.75,
-        }
-        for idx in range(column_count):
-            axis = self.figure.add_subplot(1, column_count, idx + 1, frameon=True)
-            self.axes.append(axis)
-            axis.set_position((row_pos, 0.005, 0.49, 0.99))
-            row_pos += row_inc
-            axis.xaxis.set_visible(False)
-            axis.yaxis.set_visible(False)
-            self.texts.append(
-                axis.text(
-                    0.01,  # 5,
-                    0.98,  # 5,
-                    str(idx),
-                    fontsize=8,
-                    color=(0.9, 0.9, 0.9),
-                    verticalalignment="top",
-                    transform=axis.transAxes,
-                    bbox=props,
+    def minimumSizeHint(self) -> QSize:
+        return QSize(80, 60)
+
+    def set_frame(self, frame: np.ndarray | None) -> None:
+        if frame is None:
+            self._qimage = None
+            self._frame_ref = None
+            self.update()
+            return
+
+        if not frame.flags["C_CONTIGUOUS"] or frame.dtype != np.uint8:
+            frame = np.ascontiguousarray(frame, dtype=np.uint8)
+        self._frame_ref = frame
+
+        h, w = frame.shape[:2]
+        if frame.ndim == 2:
+            self._qimage = QImage(frame.data, w, h, w, QImage.Format.Format_Grayscale8)
+        else:
+            self._qimage = QImage(frame.data, w, h, frame.strides[0], QImage.Format.Format_RGB888)
+
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        rect = self.rect()
+
+        if self._qimage is not None and not self._qimage.isNull():
+            painter.drawImage(rect, self._qimage)
+        else:
+            painter.fillRect(rect, Qt.GlobalColor.black)
+
+        if self.crop_rect_norm is not None:
+            nx, ny, nw, nh = self.crop_rect_norm
+            painter.setPen(QPen(QColor(255, 0, 0), 1.5))
+            painter.drawRect(
+                QRectF(
+                    nx * rect.width(),
+                    ny * rect.height(),
+                    nw * rect.width(),
+                    nh * rect.height(),
                 )
             )
-        self.update()
-        # self._redraw()
 
-    # ------------------------------------------------------------------
-    # Qt events (replace EVT_PAINT / EVT_SIZE bindings)
-    # ------------------------------------------------------------------
+        if self.label:
+            font = QFont()
+            font.setPointSize(8)
+            painter.setFont(font)
+            fm = painter.fontMetrics()
+            pad = 4
+            badge_rect = QRectF(4, 4, fm.horizontalAdvance(self.label) + pad * 2, fm.height() + pad)
+
+            painter.fillRect(badge_rect, QColor(26, 26, 26, 190))
+            painter.setPen(QColor(25, 25, 25))
+            painter.drawRect(badge_rect)
+            painter.setPen(QColor(230, 230, 230))
+            painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, self.label)
+
+        painter.end()
+
+
+class CamerasWidget(QFrame):
+    """2-cams viewer using native Qt QPainter instead of Matplotlib."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.crop = Crop()
+        self.cams: list[CamSettings] = []
+        self.setFrameStyle(QFrame.Shape.Panel | QFrame.Shadow.Sunken)
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+        layout = self.content_layout = QHBoxLayout(self)
+        layout.setContentsMargins(2, 2, 2, 2)
+        layout.setSpacing(4)
+
+        self.panes: list[_SingleCameraPane] = [
+            _SingleCameraPane("0", self),
+            _SingleCameraPane("1", self),
+        ]
+        for pane in self.panes:
+            layout.addWidget(pane, 1)
+
+    def sizeHint(self) -> QSize:
+        return QSize(640, 240)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(160, 80)
+
     def resizeEvent(self, event: QResizeEvent) -> None:
-        # The layout resizes the canvas, and the canvas redraws itself;
-        # we only need to make sure a redraw is scheduled.
         super().resizeEvent(event)
-        self.draw()
-
-    # ------------------------------------------------------------------
-    # Drawing helpers
-    # ------------------------------------------------------------------
-    def _redraw(self) -> None:
-        """Replacement for on_paint: draw only when both axes exist."""
-        if len(self.axes) < 2:
-            logger.debug("axes<2: %s", self.axes)
-            return
-        try:
-            self.canvas.draw_idle()
-        except AttributeError as err:
-            logger.debug("redraw: skipping %s", err)
+        self.update()
 
     def set_cameras(self, cams: list[CamSettings]) -> None:
-        for prev in self.frames:
-            prev.remove()
-        self.frames.clear()
+        self.cams = cams
         self.crop = Crop()
+        for pane in self.panes:
+            pane.set_frame(None)
+            pane.crop_rect_norm = None
         for cam in cams:
             self.crop.add_crop(cam.base_config.crop)
-        self._redraw()
-
-    def update_selected_cams(self, cams: list[CamSettings]) -> None:
-        for frame in self.frames:
-            frame.remove()
-        frames = []
-        for rec in self.crop.croprec:
-            rec.remove()
-        self.crop.croprec.clear()
-        for idx, (cam, axis) in enumerate(zip(cams, self.axes)):
-            black_frame = np.zeros(shape=[cam.frame_dims[1], cam.frame_dims[3], 3])
-            im = axis.imshow(black_frame, aspect="auto")
-            im.set_clim(0, 255)
-            im.set_data(cam.frame)
-            frames.append(im)
-            self.crop.update_crop(idx, axis, cam.frame_dims)
-            logger.debug("%s: configured view with shape %s", cam.name, cam.frame.shape)
-        self.frames = frames
-        self.update_names([cam.name for cam in cams])
-        self.canvas.update()
-        self.draw()
         self.update()
 
+    def update_selected_cams(self, cams: list[CamSettings]) -> None:
+        self.cams = cams
+        for idx, pane in enumerate(self.panes):
+            if idx < len(cams):
+                cam = cams[idx]
+                pane.label = cam.name
+                c = cam.base_config.crop
+                fw, fh = cam.frame_dims[3], cam.frame_dims[1]
+                if c is not None and fw > 0 and fh > 0:
+                    pane.crop_rect_norm = (c[0] / fw, c[1] / fh, c[2] / fw, c[3] / fh)
+                else:
+                    pane.crop_rect_norm = None
+                pane.set_frame(cam.frame)
+            else:
+                pane.set_frame(None)
+
     def update_names(self, cam_name_list: list[str]) -> None:
-        for index, (cam_name, axis) in enumerate(zip(cam_name_list, self.axes)):
-            self.texts[index].remove()
-            props = {
-                "boxstyle": "square",
-                "facecolor": (0.1, 0.1, 0.1),
-                "edgecolor": (0.1, 0.1, 0.1),
-                "alpha": 0.75,
-            }
-            self.texts[index] = axis.text(
-                0.01,  # 5,
-                0.98,  # 5,
-                cam_name,
-                fontsize=8,
-                color=(0.9, 0.9, 0.9),
-                verticalalignment="top",
-                transform=axis.transAxes,
-                bbox=props,
-            )
-        self._redraw()
+        for pane, name in zip(self.panes, cam_name_list):
+            pane.label = name
+            pane.update()
 
     def draw(self) -> None:
-        # wx's Refresh() + Update() collapse into a single scheduled redraw
-        self._redraw()
+        if not self.isVisible():
+            return
+        for idx, pane in enumerate(self.panes):
+            if idx < len(self.cams):
+                pane.set_frame(self.cams[idx].frame)
+            else:
+                pane.update()
 
     def reset_sizing(self) -> None:
-        logger.debug("reset_resizing called")
-        # wx's ClearBackground() has no direct Qt equivalent; repainting the
-        # canvas widget fills its background again.
-        self.canvas.update()
-        self._redraw()
+        self.update()
 
-    def onClick(self, event: mpl.backend_bases.Event) -> None:
+    def onClick(self, event) -> None:
         pass
-        # TODO
-        # if self._crop_enabled:
-        #     cameras = self._rcp_context.user_config.cameras
-        #     event = typing.cast(mpl.backend_bases.LocationEvent, event)
-        #     self.cam_crop.adjust_crop(
-        #         event, self.image_panel.axes, [cam_item.value for cam_item in cameras], cameras
-        #     )
-        #     self.cam_crop.drawROI(self.image_panel.axes)
-        #     self.image_panel.draw()
 
 
 class PatientCamerasView(CamerasWidget):
