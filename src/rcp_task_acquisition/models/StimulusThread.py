@@ -38,9 +38,6 @@ class StimulusMessage(str, Enum):
 class StimulusResponse(str, Enum):
     STIMULUS_SELF_EXITED = "stimulus_self_exited"
 
-    VIDEO_ERROR = "video_error"
-    VIDEO_STOPPED = "video_stopped"
-
 
 class StimulusThread(ProcessWithLogging):
     # window: Window  # NB: this is the patient monitor window
