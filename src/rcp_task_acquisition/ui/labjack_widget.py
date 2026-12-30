@@ -29,7 +29,7 @@ class LabJackWidget(QtWidgets.QWidget):
         ui.labjack_stream_button.toggled.connect(self._on_labjack_stream_toggle)
         timer = self._timer = QtCore.QTimer(self)
         timer.timeout.connect(self._on_timer_refresh)
-        timer.setInterval(200)
+        timer.setInterval(50)
 
     @property
     def core(self) -> RcpCore:
