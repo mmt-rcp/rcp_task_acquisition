@@ -18,6 +18,9 @@ __all__ = [
 
 #
 
+skeleton_task_config = TaskTrialClassConfig("skeleton", "Skeleton", "skeleton")
+
+
 naturalistic_speech_task_config = TaskTrialClassConfig(
     "naturalistic_speech",
     "Naturalistic Speech",
