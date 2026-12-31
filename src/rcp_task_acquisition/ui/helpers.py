@@ -75,48 +75,22 @@ def signals_blocked(elem: P) -> Iterator[P]:
         elem.blockSignals(False)
 
 
-class CallOnGui(QObject):
-    """
-    Invokes a method on the main thread. Taking care of garbage collection "bugs".
-    """
-
-    def __init__(self, method, args, kwargs, *, force_signal: bool = False):
-        super().__init__()
-        if threading.current_thread() is threading.main_thread() and not force_signal:
-            method(*args, **kwargs)
-            return
-
-        app = QGuiApplication.instance()
-        if app is None:
-            raise RuntimeError("gui thread not alive")
-        main_qthread = app.thread()
-        self.moveToThread(main_qthread)
-        self.setParent(app)
-        self.method = method
-        self.args = args
-        self.kwargs = kwargs
-        self.called.connect(self.execute)
-        self.called.emit()
-
-    called = Signal()
-
-    @Slot()
-    def execute(self):
-        try:
-            self.method(*self.args, **self.kwargs)
-        finally:
-            # ensure we don't keep a ref to any of these:
-            self.args = self.kwargs = self.method = None
-            # then trigger garbage collector
-            self.setParent(None)
-
-
 def call_on_gui(func, force_signal: bool = False):
     """Allow to decorate/wrap a function to invoke it in main UI thread"""
 
     @functools.wraps(func)
     def wrapped(*args, **kwargs):
-        CallOnGui(func, args, kwargs, force_signal=force_signal)
+        if threading.current_thread() is threading.main_thread() and not force_signal:
+            func(*args, **kwargs)
+            return
+
+        from rcp_task_acquisition.ui.application import RcpApplication
+
+        app = RcpApplication.instance()
+        if app is None:
+            raise RuntimeError("gui thread not alive")
+        assert isinstance(app, RcpApplication)
+        app.ui_work_load.emit((func, args, kwargs))
 
     return wrapped
 
