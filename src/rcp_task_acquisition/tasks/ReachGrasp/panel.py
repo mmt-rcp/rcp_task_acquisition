@@ -1,11 +1,11 @@
 import wx
 
 from rcp_task_acquisition.panels.TrialPanel import TrialPanel
-from rcp_task_acquisition.tasks.ReachGrasp import task_config
+from rcp_task_acquisition.tasks_definitions import reach_grasp_task_config
 
 
 class ReachGraspPanel(TrialPanel):
-    task_trial_item_config = task_config
+    task_trial_item_config = reach_grasp_task_config
 
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)

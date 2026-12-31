@@ -12,8 +12,11 @@ __all__ = [
     "diadochokinesis_task_config",
     "motor_task_finger_taps_task_config",
     "nback_task_config",
+    "reach_grasp_task_config",
 ]
 
+
+#
 
 naturalistic_speech_task_config = TaskTrialClassConfig(
     "naturalistic_speech",
@@ -33,3 +36,6 @@ motor_task_finger_taps_task_config = TaskTrialClassConfig(
 
 
 nback_task_config = TaskTrialClassConfig("n_back", "Nback", "n_back")
+
+
+reach_grasp_task_config = TaskTrialClassConfig("reach_grasp", "Reach Grasp", "reachgrasp")
