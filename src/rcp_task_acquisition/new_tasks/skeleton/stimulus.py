@@ -10,7 +10,8 @@ class SkeletonTask(StimulusBase):
 
     def set_state(self, state: dict[str, Any]) -> None: ...
 
-    def get_results(self) -> dict[str, Any]: ...
+    def get_results(self) -> dict[str, Any]:
+        return {}
 
     def exec_trial(self) -> None:
         raise NotImplementedError
