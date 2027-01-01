@@ -229,7 +229,7 @@ class LabjackFrontend:
                     self._serial_dev = None
                     ser_dev.write(self.msg)
                     time.sleep(2)
-                    ser_dev.write("A")
+                    ser_dev.tense_pulse()
 
             if not self.hardware_test.value:
                 for index, lj_input in enumerate(self.hardware_indices):

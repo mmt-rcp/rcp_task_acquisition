@@ -13,6 +13,8 @@ from rcp_task_acquisition.utils import constants, logging, config, trial
 
 def prepare_run_app(*, target_run_app: Callable[[RcpRunContext], int | None]) -> int | None:
 
+    # sys.argv[0] = name
+
     args = cmdline.parse_args()
 
     cfg_dir = args.config_dir
@@ -89,17 +91,5 @@ def prepare_run_app(*, target_run_app: Callable[[RcpRunContext], int | None]) ->
     finally:
         (logger.success if rc == 0 else logger.error)("exiting application with exitcode=%s", rc)
         logger.debug("closing log manager..")
-        try:
-            logging.stop_multiproc_logging()
-        finally:
-            # logging.setup_logging()
-            try:
-                ctx = multiprocessing.get_context()
-                mgr = ctx.Manager()
-                # logger.info("ctx=%s mgr=%s", ctx, mgr)
-                # logger.info("%s - %s", vars(ctx), vars(mgr))
-                mgr.shutdown()
-            except BaseException as err:  # noqa
-                # logger.exception("while shutting down multiproc manager: %s", err)
-                pass
+        logging.stop_multiproc_logging()
     return rc

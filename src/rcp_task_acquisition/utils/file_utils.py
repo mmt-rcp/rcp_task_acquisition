@@ -1,3 +1,4 @@
+import enum
 import os
 from io import StringIO
 from pathlib import Path
@@ -38,6 +39,11 @@ yaml.Representer.add_representer(numpy.float64, represent_numpy_float64)
 yaml.Representer.add_representer(numpy.int64, represent_numpy_int64)
 
 
+yaml.Representer.add_multi_representer(
+    enum.Enum, lambda dumper, data: dumper.represent_data(data.value)
+)
+
+
 def write_metadata(data: dict[str, Any], file_path: str | Path) -> None:
     file_path = Path(file_path)
     logger.info("writing metadata to %s", file_path)
@@ -48,6 +54,7 @@ def write_metadata(data: dict[str, Any], file_path: str | Path) -> None:
         logger.error("error serializing data: %s ; data=%s", err, data)
         raise
     raw = dumped.getvalue()
+    file_path.parent.mkdir(exist_ok=True)
     with file_path.open("w") as fh:
         fh.write(raw)
 
@@ -85,9 +92,9 @@ def metadata_template() -> ruamel.yaml.CommentedMap:
 
 # Task
     task:
-    task_settings:
     trial_data:
     task_notes:
+    task_settings:
     \n
 
 # Cameras

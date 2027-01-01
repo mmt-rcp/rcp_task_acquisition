@@ -115,11 +115,18 @@ class ParticipantPanel:
             return
         first_name = self.first_name_box.GetValue()
         last_name = self.last_name_box.GetValue()
-        age = self.age_box.GetValue()
+        age = self.age_box.GetValue().strip()
+        if age.isnumeric():
+            age = int(age)
+        elif age == "":
+            age = 0
+        else:
+            logger.warning("expected numeric age, got %r", age)
+            age = 0
         diagnosis = self.diagnosis_box.GetValue()
 
         participantDB = ParticipantDatabase()
-        participantDB.connect(self.database_path, "participants.db")
+        participantDB.connect(self.database_path)
         add_success, participant_id = participantDB.add_participant(
             participant_id, first_name, last_name, age, diagnosis
         )
@@ -147,7 +154,7 @@ class ParticipantPanel:
 
     def get_all_participants(self) -> tuple[list[str], list[Participant]]:
         db = ParticipantDatabase()
-        db.connect(self.database_path, "participants.db")
+        db.connect(self.database_path)
         participant_list = db.get_participants_list()
         db.close()
         display_list = []
@@ -165,6 +172,6 @@ class ParticipantPanel:
     def remove_participant(self, participant_id: ParticipantIdType) -> None:
         logger.debug("removing participant %r", participant_id)
         db = ParticipantDatabase()
-        db.connect(self.database_path, "participants.db")
+        db.connect(self.database_path)
         db.remove_participant(participant_id)
         db.close()

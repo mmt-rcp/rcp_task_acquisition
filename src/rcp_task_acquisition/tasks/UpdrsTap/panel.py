@@ -1,7 +1,7 @@
 import wx
 
 from rcp_task_acquisition.panels.TrialPanel import TrialPanelWithInstructPlayback
-from rcp_task_acquisition.tasks.UpdrsTap import task_config
+from rcp_task_acquisition.tasks_definitions import motor_task_finger_taps_task_config
 from rcp_task_acquisition.tasks.UpdrsTap.constants import BASIC_TAPS_PATHS, BASIC_TAPS_TIME
 from rcp_task_acquisition.tasks.definitions import TaskTrialClassConfig
 from rcp_task_acquisition.utils.logger import get_logger
@@ -10,7 +10,7 @@ logger = get_logger(__name__)
 
 
 class FingerTapPanel(TrialPanelWithInstructPlayback):
-    task_trial_item_config = task_config
+    task_trial_item_config = motor_task_finger_taps_task_config
 
     def __init__(self, parent: wx.Window, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)

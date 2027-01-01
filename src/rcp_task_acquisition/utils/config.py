@@ -80,6 +80,11 @@ class DictConfig(dict[DictKeyType, DictDataType], typing.Generic[DictKeyType, Di
 
         return property(wrapped)
 
+    def keys_as_str(self) -> list[str]:
+        return typing.cast(
+            list[str], [key.value if isinstance(key, enum.Enum) else key for key in self]
+        )
+
 
 def _load_enum_to_dct_class_items(
     dct,
