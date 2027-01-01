@@ -2,7 +2,7 @@ import numpy as np
 
 from PySide6 import QtWidgets, QtCore
 
-from .helpers import call_on_gui, signals_blocked
+from .helpers import signals_blocked, call_on_gui
 from .labjack_stream_widget import LabJackStreamWidget
 from .ui_labjack_widget import Ui_Form
 from ..core import RcpCore

@@ -19,15 +19,12 @@ import pyqtgraph as pg
 from pyqtgraph import PlotItem
 
 from rcp_task_acquisition.algo import Algo, put_to_algo
-from rcp_task_acquisition.models.StimulusThread import StimulusResponse
 from rcp_task_acquisition.shared import RcpSharedState, RcpProcInterface
 from rcp_task_acquisition.sound import play_wave
 from rcp_task_acquisition.ui.helpers import (
-    call_on_gui,
-    center_window_on_patient_screen,
     get_patient_screen,
 )
-from rcp_task_acquisition.ui.video_play_widget import VideoWidget, VideoPGWidget
+from rcp_task_acquisition.ui.video_play_widget import VideoPGWidget
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithCommands
 

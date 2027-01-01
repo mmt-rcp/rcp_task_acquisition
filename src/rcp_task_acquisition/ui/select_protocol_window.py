@@ -7,7 +7,7 @@ from rcp_task_acquisition.models.participant import Participant, no_participant,
 from rcp_task_acquisition.tasks_definitions.all_hardware import all_hardware_task_config
 from rcp_task_acquisition.ui.add_participant_window import AddParticipantWindow
 from rcp_task_acquisition.ui.hardware_window import HardwareWindow
-from rcp_task_acquisition.ui.helpers import call_on_gui, center_window, signals_blocked
+from rcp_task_acquisition.ui.helpers import center_window, signals_blocked, call_on_gui
 from rcp_task_acquisition.ui.task_master_window import TaskMasterWindow
 from rcp_task_acquisition.ui.ui_select_protocol_window import Ui_select_protocol_window
 from rcp_task_acquisition.utils.camera_utils import CamProcessListCameras

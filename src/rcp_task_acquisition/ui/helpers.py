@@ -1,11 +1,10 @@
 import contextlib
 import functools
 import threading
-from typing import Callable, TypeVar, Iterator
+from typing import TypeVar, Iterator
 
-from PySide6.QtWidgets import QMainWindow, QFrame, QWidget, QDialog
-from PySide6.QtCore import QObject, Signal, Slot, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QMainWindow, QFrame, QDialog
+from PySide6.QtCore import QObject, Qt
 from PySide6 import QtGui, QtWidgets, QtCore
 
 enabling_control_widgets = (
@@ -75,26 +74,6 @@ def signals_blocked(elem: P) -> Iterator[P]:
         elem.blockSignals(False)
 
 
-def call_on_gui(func, force_signal: bool = False):
-    """Allow to decorate/wrap a function to invoke it in main UI thread"""
-
-    @functools.wraps(func)
-    def wrapped(*args, **kwargs):
-        if threading.current_thread() is threading.main_thread() and not force_signal:
-            func(*args, **kwargs)
-            return
-
-        from rcp_task_acquisition.ui.application import RcpApplication
-
-        app = RcpApplication.instance()
-        if app is None:
-            raise RuntimeError("gui thread not alive")
-        assert isinstance(app, RcpApplication)
-        app.ui_work_load.emit((func, args, kwargs))
-
-    return wrapped
-
-
 def clear_grid_layout(grid: QtWidgets.QGridLayout, *, skip_header: bool = False):
     for ri in reversed(range(grid.rowCount())):
         if ri == 0 and skip_header:
@@ -127,3 +106,36 @@ class UnscrolleableQComboBox(QtWidgets.QComboBox):
             parent = self.parent()
             if parent is not None and hasattr(parent, "wheelEvent"):
                 parent.wheelEvent(*args, **kwargs)
+
+
+def call_on_gui(func, force_signal: bool = False):
+    """Allow to decorate/wrap a function to invoke it in main UI thread"""
+
+    @functools.wraps(func)
+    def wrapped(*args, **kwargs):
+        if threading.current_thread() is threading.main_thread() and not force_signal:
+            func(*args, **kwargs)
+            return
+
+        app = RcpApplication.instance()
+        if app is None:
+            raise RuntimeError("GUI Application not initialized")
+        assert isinstance(app, RcpApplication)
+        app.ui_work_load.emit((func, args, kwargs))
+
+    return wrapped
+
+
+def ui_work_load_execute(raw):
+    func, args, kwargs = raw
+    func(*args, **kwargs)
+
+
+class RcpApplication(QtWidgets.QApplication):
+    """RCP Main Application"""
+
+    ui_work_load = QtCore.Signal(object)
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.ui_work_load.connect(ui_work_load_execute)
