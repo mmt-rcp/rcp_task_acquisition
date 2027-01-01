@@ -21,9 +21,7 @@ from pyqtgraph import PlotItem
 from rcp_task_acquisition.algo import Algo, put_to_algo
 from rcp_task_acquisition.shared import RcpSharedState, RcpProcInterface
 from rcp_task_acquisition.sound import play_wave
-from rcp_task_acquisition.ui.helpers import (
-    get_patient_screen,
-)
+from rcp_task_acquisition.ui.helpers import get_patient_screen, RcpApplication, call_on_gui
 from rcp_task_acquisition.ui.video_play_widget import VideoPGWidget
 from rcp_task_acquisition.utils.logger import get_logger
 from rcp_task_acquisition.utils.multiprocess import ProcessWithCommands
@@ -229,52 +227,33 @@ class StimulusRunner:
         is_ui = threading.current_thread() is threading.main_thread()
         check_delay = 0.001
         while True:
+            p_before = time.perf_counter()
             if is_ui:
-                self._check_ui_actions(timeout=check_delay)
-            else:
-                time.sleep(check_delay)
+                self._check_ui_actions()
             if self.is_task_end_requested(check_ui=False):
                 break
-            if time.perf_counter() > p_end:
+            p_after = time.perf_counter()
+            if p_after > p_end:
                 return False
+            if p_after - p_before < check_delay:
+                time.sleep(0.001)
         return True
 
     def is_task_end_requested(self, check_ui: bool = True) -> bool:
         if check_ui and threading.current_thread() is threading.main_thread():
-            self._check_ui_actions(timeout=0)
+            self._check_ui_actions()
         return self.trial_stop_event.is_set() or self.exit_requested()
 
     def put_to_ui(self, action, *, timeout=0.1):
-        if threading.current_thread() is threading.main_thread():
-            action()
-        else:
-            self._ui_actions_queue.put(action, timeout=timeout)
+        call_on_gui(action)()
 
-    def _check_ui_actions(self, *, timeout=0.001):
-        try:
-            action = self._ui_actions_queue.get(timeout=timeout)
-        except queue.Empty:
-            pass
-        else:
-            if action is None:
-                # self._exit_conditions.append(lambda: False)
-                return
-            try:
-                action()
-            except Exception as err:
-                name = getattr(action, "__name__", action)
-                logger.warning("action %s failed: %s ; but continuing", name, err, exc_info=True)
+    def _check_ui_actions(self):
         self._app.processEvents()
 
     def run(self):
-        app = QtGui.QGuiApplication.instance()
-        if app is None:
-            raise RuntimeError(f"app is None")
-
-        p_after = time.perf_counter()
         while not self.exit_requested():
             p_before = time.perf_counter()
-            self._check_ui_actions(timeout=0 if p_after - p_before > 0.002 else 0.001)
+            self._check_ui_actions()
             p_after = time.perf_counter()
             if p_after - p_before < 0.002:
                 time.sleep(0.001)
@@ -350,14 +329,6 @@ class StimulusRunner:
 is_cmd = ProcessWithCommands.relay_to
 
 
-def relay_to_ui(func):
-    @functools.wraps(func)
-    def wrapper(self: "StimulusFrontend", *args, **kwargs):
-        self._runner.put_to_ui(lambda: func(self, *args, **kwargs))
-
-    return wrapper
-
-
 class StimulusFrontend(ProcessWithCommands):
     """Main Stimulus Frontend, this is what's handling the patient monitor view itself"""
 
@@ -379,7 +350,7 @@ class StimulusFrontend(ProcessWithCommands):
         super()._pre_run()
         sys.argv[0] = "RcpPatientMonitor"
         self._cmd_handler_wait_event = threading.Event()
-        app = QApplication(sys.argv)
+        app = RcpApplication(sys.argv)
         algo = self._algo = Algo()
         algo.start_algo_thread()
         window = StimulusWindow()
@@ -428,12 +399,12 @@ class StimulusFrontend(ProcessWithCommands):
         return self._runner.window
 
     @is_cmd
-    @relay_to_ui
+    @call_on_gui
     def hide(self):
         self.window.hide()
 
     @is_cmd
-    @relay_to_ui
+    @call_on_gui
     def show(self):
         self.window.show()
 
@@ -487,21 +458,21 @@ class StimulusFrontend(ProcessWithCommands):
         self.window.remove_video_item()
 
     @is_cmd
-    @relay_to_ui
+    @call_on_gui
     def play_video(self, path: Path) -> None:
         item = self._runner.window.play_video(path)
         item.player.mediaStatusChanged.connect(self._media_status_changed)
         item.player.play()
 
     @is_cmd
-    @relay_to_ui
+    @call_on_gui
     def stop_video(self) -> None:
         self.window.stop_video()
         self.window.remove_video_item()
         self._core_iface.video_stopped()
 
     @is_cmd
-    @relay_to_ui
+    @call_on_gui
     def set_video_pause(self, pause: bool = True) -> None:
         item = self.window.video_item
         if item is None:
@@ -514,7 +485,7 @@ class StimulusFrontend(ProcessWithCommands):
 def main():
     app = QtGui.QGuiApplication.instance()
     if app is None:
-        app = QtWidgets.QApplication(sys.argv)
+        app = RcpApplication(sys.argv)
     window = StimulusWindow()
     window.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
     timer = QtCore.QTimer()
