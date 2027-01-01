@@ -144,13 +144,18 @@ class LabJackWidget(QtWidgets.QWidget):
         nans: np.ndarray = np.full(arr_length, np.nan, dtype=np.float64)
         for index, idc in enumerate(ljm.hardware_indices):
             hw_idx = idc.value
-            vals = nans if hw_idx < 0 else y_plot_points[arr_step : arr_step + arr_length]
-            name = ljm.hardware[hw_idx]
-            cfg = core.task_run_ctx.hardware[name]
+            if hw_idx < 0 or hw_idx >= len(ljm.hardware):
+                vr = (0, 0)
+                vals = nans
+            else:
+                name = ljm.hardware[hw_idx]
+                cfg = core.task_run_ctx.hardware[name]
+                vr = cfg.voltage_range
+                vals = y_plot_points[arr_step : arr_step + arr_length]
             lj_panel.update_yaxis(
                 vals,
                 index,
-                *cfg.voltage_range,
+                *vr,
             )
             arr_step += arr_length
 
